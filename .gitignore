@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Datos y resultados: NUNCA en el repo
+data/
+results/
+*.jsonl
+
+# Configuración local (rutas de cada uno)
+eval_config.json

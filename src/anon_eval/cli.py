@@ -1,0 +1,353 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from .align import align, read_text, rebuild_tagged
+from .metrics import EvalDoc, evaluate_docs
+
+
+# ============================================================
+# CONJUNTOS DE DATOS
+# ============================================================
+#
+# Cada conjunto es una pareja de carpetas con los mismos nombres de archivo:
+#   - synthetic: lo que recibe el modelo (texto con valores falsos)
+#   - gold:      ground truth (texto con etiquetas, revisado a mano)
+
+@dataclass
+class DataSet:
+    name: str
+    synthetic: Path
+    gold: Path
+
+
+def sets_from_args(raw_sets: list[list[str]] | None, config_path: Path | None) -> list[DataSet]:
+    sets: list[DataSet] = []
+
+    if config_path is not None:
+        with open(config_path, encoding="utf-8") as f:
+            config = json.load(f)
+        base = config_path.parent
+
+        def resolve(value: str) -> Path:
+            path = Path(value)
+            return path if path.is_absolute() else (base / path)
+
+        for item in config["sets"]:
+            sets.append(DataSet(
+                name=item["name"],
+                synthetic=resolve(item["synthetic"]),
+                gold=resolve(item["gold"]),
+            ))
+
+    for raw in raw_sets or []:
+        if len(raw) != 3:
+            sys.exit("Cada --set necesita: NOMBRE CARPETA_SINTETICA CARPETA_GOLD")
+        sets.append(DataSet(raw[0], Path(raw[1]), Path(raw[2])))
+
+    if not sets:
+        sys.exit("Indica los datos con --config o con --set.")
+
+    return sets
+
+
+def list_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        sys.exit(f"ERROR: no existe la carpeta {directory}")
+
+    files = sorted(
+        path for path in directory.iterdir()
+        if path.is_file() and path.suffix == ".txt" and not path.name.startswith(".")
+    )
+
+    if not files:
+        others = [p.name for p in directory.iterdir() if p.is_file()][:5]
+        hint = f" Archivos encontrados sin .txt: {', '.join(others)}" if others else ""
+        print(f"AVISO: no hay archivos .txt en {directory}.{hint}")
+
+    return files
+
+
+# ============================================================
+# CARGA DEL GOLD
+# ============================================================
+
+def load_gold(data_set: DataSet) -> tuple[list[EvalDoc], dict]:
+    """Alinea el ground truth con el sintético. Devuelve (docs, informe)."""
+    docs, report = [], {"files": 0, "exact": 0, "ambiguous": 0, "failed": 0,
+                        "missing_synthetic": 0, "problems": {}}
+
+    for gold_path in list_files(data_set.gold):
+        report["files"] += 1
+        synthetic_path = data_set.synthetic / gold_path.name
+
+        if not synthetic_path.exists():
+            report["missing_synthetic"] += 1
+            report["problems"][gold_path.name] = {"type": "missing_synthetic"}
+            continue
+
+        text = read_text(synthetic_path)
+        gold_tagged = read_text(gold_path)
+        alignment = align(gold_tagged, text)
+
+        if alignment.status == "failed" or rebuild_tagged(text, alignment.spans) != gold_tagged:
+            report["failed"] += 1
+            report["problems"][gold_path.name] = {
+                "type": "gold_alignment_failed",
+                "mismatched_lines": alignment.mismatched_lines,
+                "line_count_mismatch": alignment.line_count_mismatch,
+            }
+            continue
+
+        report[alignment.status] += 1
+        if alignment.ambiguous_lines:
+            report["problems"][gold_path.name] = {
+                "type": "ambiguous", "lines": alignment.ambiguous_lines,
+            }
+
+        docs.append(EvalDoc(
+            doc_id=gold_path.name, source=data_set.name, text=text,
+            gold=alignment.spans, pred=[],
+        ))
+
+    return docs, report
+
+
+def attach_predictions(docs: list[EvalDoc], pred_dir: Path) -> dict:
+    """Añade el resultado del modelo a cada documento.
+
+    El modelo tiene que devolver el texto igual que lo recibió, cambiando
+    solo los datos por etiquetas. Si no lo hace:
+      - Una línea que no cuadra con el sintético se evalúa como si el modelo
+        no hubiera tapado nada en esa línea.
+      - Si falta el archivo o tiene distinto número de líneas, se evalúa el
+        documento entero como no anonimizado.
+
+    Devuelve un recuento de cómo fue el alineamiento de las predicciones.
+    """
+    stats = {"exact": 0, "ambiguous": 0, "with_mismatched_lines": 0,
+             "mismatched_lines": 0, "line_count_mismatch": 0, "missing": 0}
+
+    for doc in docs:
+        candidates = [pred_dir / doc.doc_id, pred_dir / doc.source / doc.doc_id]
+        pred_path = next((p for p in candidates if p.exists()), None)
+
+        if pred_path is None:
+            stats["missing"] += 1
+            continue
+
+        alignment = align(read_text(pred_path), doc.text)
+        doc.pred = alignment.spans
+
+        if alignment.line_count_mismatch:
+            stats["line_count_mismatch"] += 1
+        elif alignment.mismatched_lines:
+            stats["with_mismatched_lines"] += 1
+            stats["mismatched_lines"] += len(alignment.mismatched_lines)
+        else:
+            stats[alignment.status] += 1
+
+    return stats
+
+
+# ============================================================
+# COMANDOS
+# ============================================================
+
+def check_gold(sets: list[DataSet], export: Path | None) -> None:
+    print()
+    print("=" * 80)
+    print("COMPROBACIÓN DEL GROUND TRUTH")
+    print("=" * 80)
+
+    all_docs, ok = [], True
+
+    for data_set in sets:
+        docs, report = load_gold(data_set)
+        all_docs.extend(docs)
+
+        print()
+        print(f"--- {data_set.name} ---")
+        print(f"Archivos: {report['files']}")
+        print(f"Exactos: {report['exact']} | Ambiguos: {report['ambiguous']} | "
+              f"Fallidos: {report['failed']} | Sin sintético: {report['missing_synthetic']}")
+        print(f"Entidades: {sum(len(d.gold) for d in docs)}")
+
+        for name, problem in report["problems"].items():
+            if problem.get("line_count_mismatch"):
+                detail = "distinto número de líneas"
+            else:
+                detail = f"líneas {problem.get('lines') or problem.get('mismatched_lines') or ''}"
+            print(f"  {problem['type']}: {name} ({detail})")
+
+        ok = ok and report["failed"] == 0 and report["missing_synthetic"] == 0
+
+    if export is not None:
+        export.parent.mkdir(parents=True, exist_ok=True)
+        with open(export, "w", encoding="utf-8", newline="\n") as f:
+            for doc in all_docs:
+                f.write(json.dumps({
+                    "id": doc.doc_id,
+                    "source": doc.source,
+                    "text": doc.text,
+                    "entities": [{
+                        "start": s.start, "end": s.end, "label": s.label,
+                        "tag_id": s.tag_id,
+                    } for s in doc.gold],
+                }, ensure_ascii=False) + "\n")
+        print()
+        print(f"Spans exportados: {export}")
+
+    print()
+    print("=" * 80)
+    print("Todo correcto." if ok else "Hay archivos que revisar.")
+    print("=" * 80)
+
+
+def fmt(value) -> str:
+    return "  -  " if value is None else f"{value:.3f}"
+
+
+def print_summary(results: dict) -> None:
+    rows = [
+        ("Privacidad (PII)", None),
+        ("  Menciones totalmente tapadas", "pii_mention_coverage"),
+        ("  Conversaciones con fuga", "pii_leaked_conversations"),
+        ("Detección (sin tipo)", None),
+        ("  F1 estricto", "detection_strict_f1"),
+        ("  F2 por carácter", "detection_char_f2"),
+        ("Clasificación (con tipo)", None),
+        ("  F1 estricto micro", "classification_strict_micro_f1"),
+        ("  F1 estricto macro", "classification_strict_macro_f1"),
+    ]
+
+    sources = list(results["by_source"])
+    header = f"{'':36}{'global':>10}" + "".join(f"{s:>12}" for s in sources)
+    print(header)
+
+    for title, key in rows:
+        if key is None:
+            print(title)
+            continue
+        values = [results["summary"][key]] + [results["by_source"][s]["summary"][key] for s in sources]
+        print(f"{title:36}{fmt(values[0]):>10}" + "".join(f"{fmt(v):>12}" for v in values[1:]))
+
+
+def evaluate(sets: list[DataSet], pred_dir: Path, out: Path | None,
+             model_name: str | None, keep_whitespace: bool) -> dict:
+    print()
+    print("=" * 80)
+    print("EVALUACIÓN")
+    print("=" * 80)
+    print(f"Modelo: {model_name or pred_dir.name}")
+    print(f"Predicciones: {pred_dir}")
+
+    docs, gold_reports = [], {}
+    for data_set in sets:
+        set_docs, report = load_gold(data_set)
+        docs.extend(set_docs)
+        gold_reports[data_set.name] = {k: v for k, v in report.items() if k != "problems"}
+        if report["failed"] or report["missing_synthetic"]:
+            print(f"AVISO: {data_set.name}: {report['failed']} gold sin alinear y "
+                  f"{report['missing_synthetic']} sin sintético quedan fuera "
+                  f"(detalle con 'python run.py check-gold').")
+
+    if not docs:
+        sys.exit("ERROR: no hay ningún documento del gold que evaluar. Revisa las rutas "
+                 "y ejecuta 'python run.py check-gold' para ver el detalle.")
+
+    if not pred_dir.is_dir():
+        sys.exit(f"ERROR: no existe la carpeta de predicciones {pred_dir}")
+
+    pred_stats = attach_predictions(docs, pred_dir)
+    print(f"Documentos evaluados: {len(docs)}")
+    if pred_stats["missing"]:
+        print(f"AVISO: faltan {pred_stats['missing']} predicciones "
+              f"(se evalúan como sin anonimizar).")
+    if pred_stats["line_count_mismatch"]:
+        print(f"AVISO: {pred_stats['line_count_mismatch']} predicciones tienen distinto número "
+              f"de líneas que el sintético (se evalúan como sin anonimizar).")
+    if pred_stats["with_mismatched_lines"]:
+        print(f"AVISO: {pred_stats['with_mismatched_lines']} predicciones cambian texto fuera de "
+              f"las etiquetas en {pred_stats['mismatched_lines']} líneas "
+              f"(esas líneas se evalúan como sin anonimizar).")
+
+    results = evaluate_docs(docs, ignore_space=not keep_whitespace)
+
+    results["meta"] = {
+        "model": model_name or pred_dir.name,
+        "predictions": str(pred_dir),
+        "documents": len(docs),
+        "prediction_alignment": pred_stats,
+        "char_metrics_ignore_whitespace": not keep_whitespace,
+        "gold": gold_reports,
+    }
+
+    print()
+    print_summary(results)
+
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(results, f, ensure_ascii=False, indent=2)
+        print()
+        print(f"Resultados completos: {out}")
+
+    print("=" * 80)
+    return results
+
+
+# ============================================================
+# CLI
+# ============================================================
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Evaluación de sistemas de anonimización contra el ground truth",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    def add_data_args(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--config", type=Path, default=None,
+                         help="JSON con los conjuntos de datos (ver eval_config.example.json)")
+        sub.add_argument("--set", dest="sets", action="append", nargs="+", default=None,
+                         metavar="ARG",
+                         help="NOMBRE CARPETA_SINTETICA CARPETA_GOLD")
+
+    check_parser = subparsers.add_parser(
+        "check-gold",
+        help="Comprobar que el ground truth se alinea con los sintéticos",
+    )
+    add_data_args(check_parser)
+    check_parser.add_argument("--export", type=Path, default=None,
+                              help="Guardar los spans del gold en un JSONL")
+
+    eval_parser = subparsers.add_parser(
+        "evaluate",
+        help="Evaluar las predicciones de un modelo",
+    )
+    add_data_args(eval_parser)
+    eval_parser.add_argument("--pred", type=Path, required=True,
+                             help="Carpeta con las salidas del modelo (mismos nombres de archivo)")
+    eval_parser.add_argument("--out", type=Path, default=None,
+                             help="JSON donde guardar todas las métricas")
+    eval_parser.add_argument("--name", default=None, help="Nombre del modelo")
+    eval_parser.add_argument("--keep-whitespace", action="store_true",
+                             help="Contar los espacios en las métricas por carácter")
+
+    args = parser.parse_args(argv)
+    sets = sets_from_args(args.sets, args.config)
+
+    if args.command == "check-gold":
+        check_gold(sets, args.export)
+
+    elif args.command == "evaluate":
+        evaluate(sets, args.pred, args.out, args.name, args.keep_whitespace)
+
+
+if __name__ == "__main__":
+    main()

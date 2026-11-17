@@ -1,0 +1,14 @@
+{
+  "sets": [
+    {
+      "name": "real",
+      "synthetic": "/ruta/a/synthetic_work/synthetic",
+      "gold": "/ruta/a/synthetic_work/input"
+    },
+    {
+      "name": "generated",
+      "synthetic": "/ruta/a/synthetic_work/synthetic_generated",
+      "gold": "/ruta/a/synthetic_work/tagged_generated"
+    }
+  ]
+}
