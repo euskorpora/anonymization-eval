@@ -76,6 +76,16 @@ def list_files(directory: Path) -> list[Path]:
 # CARGA DEL GOLD
 # ============================================================
 
+def normalize_newlines(text: str) -> str:
+    """Unifica los saltos de línea (\\r\\n, \\r -> \\n) y quita los del final.
+
+    Así un gold guardado con saltos de Windows o sin salto final no se da por
+    fallido si el contenido coincide. Los offsets no cambian: siempre se
+    calculan sobre el sintético tal cual.
+    """
+    return text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+
+
 def load_gold(data_set: DataSet) -> tuple[list[EvalDoc], dict]:
     """Alinea el ground truth con el sintético. Devuelve (docs, informe)."""
     docs, report = [], {"files": 0, "exact": 0, "ambiguous": 0, "failed": 0,
@@ -94,7 +104,8 @@ def load_gold(data_set: DataSet) -> tuple[list[EvalDoc], dict]:
         gold_tagged = read_text(gold_path)
         alignment = align(gold_tagged, text)
 
-        if alignment.status == "failed" or rebuild_tagged(text, alignment.spans) != gold_tagged:
+        rebuilt = rebuild_tagged(text, alignment.spans)
+        if alignment.status == "failed" or normalize_newlines(rebuilt) != normalize_newlines(gold_tagged):
             report["failed"] += 1
             report["problems"][gold_path.name] = {
                 "type": "gold_alignment_failed",

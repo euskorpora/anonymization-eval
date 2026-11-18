@@ -102,3 +102,17 @@ def test_set_arguments_instead_of_config(data):
     pred = write(tmp_path / "pred", GOLD)
     main(["evaluate", "--set", "real", str(tmp_path / "synthetic"), str(tmp_path / "gold"),
           "--pred", str(pred)])
+
+
+def test_check_gold_ignores_newline_differences(data, capsys):
+    # Gold con saltos de Windows y sin salto final; el sintético usa \n.
+    tmp_path, config = data
+    (tmp_path / "gold" / "llamada_1.json.txt").write_text(
+        GOLD["llamada_1.json.txt"].replace("\n", "\r\n"), encoding="utf-8", newline="")
+    (tmp_path / "gold" / "llamada_2.json.txt").write_text(
+        GOLD["llamada_2.json.txt"].rstrip("\n"), encoding="utf-8", newline="")
+    export = tmp_path / "gold_spans.jsonl"
+    main(["check-gold", "--config", str(config), "--export", str(export)])
+    assert "Todo correcto." in capsys.readouterr().out
+    docs = [json.loads(line) for line in export.read_text(encoding="utf-8").splitlines()]
+    assert sum(len(d["entities"]) for d in docs) == 6
