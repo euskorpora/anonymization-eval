@@ -419,8 +419,8 @@ def validate(sets: list[DataSet], pred_dir: Path, max_lines: int) -> bool:
         print("Formato correcto.")
     else:
         print("Problemas de formato (no cambian la nota; en la evaluación, una línea con")
-        print("problemas cuenta como no anonimizada y un archivo que falta o con distinto")
-        print("número de líneas cuenta entero como no anonimizado):")
+        print("problemas cuenta como no anonimizada y un archivo que falta, que no está en UTF-8")
+        print("o con distinto número de líneas cuenta entero como no anonimizado):")
         for reason, (n, files) in totals.items():
             if n:
                 unit = ("archivo", "archivos") if reason in ("missing", "extra", "encoding", "line_count") \

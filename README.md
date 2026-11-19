@@ -31,7 +31,7 @@ follow it count as not anonymized (see *What happens if it is not followed*).
 ### Files
 
 - **One `.txt` file per call**, with **the same name** as the synthetic file
-  it received (e.g. `2026043016121851903758428676268501.json.txt`).
+  it received (e.g. `call_0001.json.txt`).
 - All files in one folder (the one passed with `--pred`), or in one subfolder
   per set named after the set (`pred/real/`, `pred/generated/`).
 - Encoding **UTF-8** (with or without BOM).
@@ -199,9 +199,10 @@ formatting. It does not change any score. For each file and line it reports:
 A line can have several problems at once; all of them are listed. Text in
 brackets that is already in the synthetic text (e.g. `[INAUDIBLE]`) is not
 treated as a label. Spacing differences are not reported, since the
-evaluation ignores them (see *Conventions*). `--max-lines` limits how many problem lines are shown per
-file (10 by default). The command exits with code 1 if there is any problem.
-When `evaluate` prints a format warning, it points to this command.
+evaluation ignores them (see *Output format*). `--max-lines` 
+limits how many problem lines are shown per file (10 by default). 
+The command exits with code 1 if there is any problem. When `evaluate` 
+prints a format warning, it points to this command.
 
 ## Metrics
 
@@ -209,6 +210,10 @@ When `evaluate` prints a format warning, it points to this command.
 
 The tool prints its output in Spanish; the on-screen label is shown in
 brackets.
+
+The main benchmark figure is the strict micro F1 (classification), computed
+over all labels (PII and business content). The other figures help to
+interpret it.
 
 | Metric | What it measures |
 |---|---|
@@ -237,7 +242,7 @@ case for all labels (`all`), PII only (`pii`) and business content only
   with leaks.
 
 `meta.prediction_alignment` reports how many predictions matched the synthetic
-text and how many did not (see *Conventions*).
+text and how many did not (see *Output format*).
 
 All metrics are computed over the whole corpus (summing hits and errors across
 all calls), not as an average of per-call scores.
@@ -330,7 +335,7 @@ What the results show:
 - **Formatting errors weigh heavily**: a lowercase label (9) scores the same
   as leaving the data unmasked (5), and merging two lines (14) drops the
   whole call to zero. An extra blank line at the end (13) used to do the same;
-  trailing blank lines are now ignored (see *Conventions*).
+  trailing blank lines are now ignored (see *Output format*).
 - **The warning does not distinguish the kind of error**: cases 9 to 12 give
   the same warning, even though in 11 the data is exposed and in 9 it is just
   a formatting slip. `python run.py validate` gives the reason for each one
