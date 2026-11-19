@@ -92,6 +92,33 @@ def test_prediction_with_different_number_of_lines():
     assert result.line_count_mismatch and result.spans == []
 
 
+def test_extra_blank_lines_at_the_end_are_ignored():
+    synthetic = "A: Soy Ane.\nB: Vale.\n"
+    for pred in ("A: Soy [PER].\nB: Vale.\n\n",
+                 "A: Soy [PER].\nB: Vale.\n\n\r\n\n",
+                 "A: Soy [PER].\nB: Vale."):
+        result = align(pred, synthetic)
+        assert result.status == "exact", repr(pred)
+        assert values(synthetic, result) == [("Ane", "PER")]
+
+
+def test_missing_blank_line_at_the_end_is_ignored():
+    synthetic = "A: Soy Ane.\nB: Vale.\n\n"
+    result = align("A: Soy [PER].\nB: Vale.\n", synthetic)
+    assert result.status == "exact"
+    assert values(synthetic, result) == [("Ane", "PER")]
+
+
+def test_extra_blank_line_in_the_middle_still_fails():
+    result = align("A: Soy [PER].\n\nB: Vale.\n", "A: Soy Ane.\nB: Vale.\n")
+    assert result.line_count_mismatch and result.spans == []
+
+
+def test_trailing_line_with_spaces_is_not_blank():
+    result = align("A: Soy [PER].\n   \n", "A: Soy Ane.\n")
+    assert result.line_count_mismatch
+
+
 def test_unknown_label_is_not_a_tag():
     # [NAME] no está en config.LABELS: se trata como texto y la línea no cuadra.
     result = align("A: Soy [NAME].\n", "A: Soy Ane.\n")

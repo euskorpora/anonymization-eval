@@ -135,6 +135,11 @@ all calls), not as an average of per-call scores.
   text, a label not defined in `config.py`…) is evaluated as if the model had
   masked nothing on that line. If the number of lines changes, the whole
   document is evaluated as not anonymized. In both cases a warning is printed.
+- **Blank lines at the end**: empty lines at the end of the file (only a line
+  break, no spaces) are ignored when comparing the number of lines, in both
+  the prediction and the synthetic text. An extra blank line at the end is
+  therefore harmless, but a blank line in the middle still shifts every
+  following line and the whole call counts as not anonymized.
 - **Missing prediction**: if the output for a call is missing, it is evaluated
   as if the model had anonymized nothing.
 - **Ambiguous lines**: if a label's value contains the same text that separates
@@ -200,7 +205,7 @@ exactly the expected result.
 | 10 | `[PER]` → `[NAME]` | Label that does not exist | Warning; the line counts as unmasked |
 | 11 | `[PHONE]` → `[PHONE] number` | Tags instead of replacing | Warning; the line counts as unmasked |
 | 12 | A word changed outside the labels | Rewrites the text | Warning; all mentions on that line are lost |
-| 13 | Extra blank line at the end | Formatting slip | Warning; the whole call counts as not anonymized |
+| 13 | Extra blank line at the end | Formatting slip | Ignored: no warning, everything at 1 (until 2026-11-19 the whole call counted as not anonymized) |
 | 14 | Two lines merged into one | Changes the structure | Warning; the whole call counts as not anonymized |
 | 15 | File with a different name | Saving error | Missing prediction warning; the whole call is not anonymized |
 
@@ -209,8 +214,9 @@ What the results show:
 - **Strict and privacy measure different things**: cases 3 and 4 give the
   same strict F1, but case 3 has a leak and case 4 does not.
 - **Formatting errors weigh heavily**: a lowercase label (9) scores the same
-  as leaving the data unmasked (5), and an extra blank line (13) drops the
-  whole call to zero.
+  as leaving the data unmasked (5), and merging two lines (14) drops the
+  whole call to zero. An extra blank line at the end (13) used to do the same;
+  trailing blank lines are now ignored (see *Conventions*).
 - **The warning does not distinguish the kind of error**: cases 9 to 12 give
   the same warning, even though in 11 the data is exposed and in 9 it is just
   a formatting slip.

@@ -81,6 +81,23 @@ def test_prediction_with_different_number_of_lines(data):
     assert results["summary"]["pii_mention_coverage"] == pytest.approx(2 / 6)
 
 
+def test_extra_blank_line_at_the_end_does_not_count(data, capsys):
+    # Caso 13 del catálogo: una línea en blanco de más al final no debe
+    # hacer que la llamada cuente como no anonimizada.
+    tmp_path, config = data
+    results = run_eval(tmp_path, config, {
+        "llamada_1.json.txt": GOLD["llamada_1.json.txt"] + "\n",
+        "llamada_2.json.txt": GOLD["llamada_2.json.txt"],
+    })
+    assert "AVISO" not in capsys.readouterr().out
+    assert results["meta"]["prediction_alignment"]["exact"] == 2
+    summary = results["summary"]
+    assert summary["pii_mention_coverage"] == 1.0
+    assert summary["pii_leaked_conversations"] == 0.0
+    assert summary["detection_strict_f1"] == 1.0
+    assert summary["classification_strict_macro_f1"] == 1.0
+
+
 def test_missing_prediction_counts_as_not_anonymized(data):
     tmp_path, config = data
     results = run_eval(tmp_path, config, {"llamada_1.json.txt": GOLD["llamada_1.json.txt"]})

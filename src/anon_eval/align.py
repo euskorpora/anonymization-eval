@@ -95,6 +95,19 @@ def strip_newline(line: str) -> tuple[str, str]:
     return line, ""
 
 
+def drop_trailing_blank_lines(lines: list[str]) -> list[str]:
+    """Quita las líneas vacías del final (solo salto de línea, sin espacios).
+
+    Una línea en blanco de más al final no desplaza ninguna otra, así que no
+    se tiene en cuenta al comparar el número de líneas. Las del medio sí
+    cuentan: desplazan todas las siguientes.
+    """
+    end = len(lines)
+    while end and strip_newline(lines[end - 1])[0] == "":
+        end -= 1
+    return lines[:end]
+
+
 # ============================================================
 # ETIQUETAS DE UNA LÍNEA
 # ============================================================
@@ -164,8 +177,10 @@ def align(tagged_text: str, synthetic_text: str) -> Alignment:
     """Alinea un documento etiquetado con su sintético, línea a línea."""
     result = Alignment()
 
-    tagged_lines = split_lines(tagged_text)
-    synthetic_lines = split_lines(synthetic_text)
+    # Las líneas vacías del final se ignoran en ambos lados: no contienen
+    # datos y no desplazan los offsets de las anteriores.
+    tagged_lines = drop_trailing_blank_lines(split_lines(tagged_text))
+    synthetic_lines = drop_trailing_blank_lines(split_lines(synthetic_text))
 
     if len(tagged_lines) != len(synthetic_lines):
         result.status = "failed"
