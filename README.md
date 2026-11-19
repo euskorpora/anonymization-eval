@@ -184,12 +184,16 @@ all calls), not as an average of per-call scores.
 
 ## Error catalog
 
-Besides the tests and helper scripts, the evaluator has been checked against a
-hand-made error catalog: **one real call** is taken from the gold and 15 copies
-are created, each with **a single error** of the kind a model would make.
-Since only one thing changes each time, we know exactly which metrics should
-move and by how much. In the latest check (2026-11-19), all 15 cases gave
-exactly the expected result.
+The evaluator is checked against a hand-made error catalog: **one call** with
+its gold and 15 copies of the gold, each with **a single error** of the kind a
+model would make. Since only one thing changes each time, we know exactly
+which metrics should move and by how much.
+
+The catalog is part of the tests (`tests/test_error_catalog.py`), built on a
+**made-up call** of the same style as the real ones (several label types, a
+partial label, lines with two and three labels). The expected results are
+written as fractions (e.g. 9 of 10 mentions masked) and checked
+automatically, so any code change that alters them makes the tests fail.
 
 | # | Error | What it simulates | What should happen |
 |---|---|---|---|
@@ -225,10 +229,15 @@ What the results show:
 
 ### How to reproduce it
 
-The catalog lives in `data/error_cases/` (outside git, because it uses a real
-call): `synthetic/` and `gold/` with the call, `00_base/` with the unchanged
-gold (should score 1 on everything) and one folder per case. To evaluate all
-of them (the `grep` pattern matches the tool's Spanish output):
+```bash
+python -m pytest tests/test_error_catalog.py -v
+```
+
+The catalog was first built with a real call, which is kept outside git in
+`data/error_cases/`: `synthetic/` and `gold/` with the call, `00_base/` with
+the unchanged gold (should score 1 on everything) and one folder per case. In
+the latest check (2026-11-19) all cases gave the expected result. To evaluate
+all of them (the `grep` pattern matches the tool's Spanish output):
 
 ```bash
 for caso in data/error_cases/[0-9][0-9]_*/; do
@@ -255,4 +264,5 @@ done
 python -m pytest tests -v
 ```
 
-All tests use made-up examples.
+All tests use made-up examples, including the error catalog
+(`tests/test_error_catalog.py`).
