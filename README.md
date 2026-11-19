@@ -172,6 +172,60 @@ En `scripts/` hay dos herramientas para comprobar el evaluador y el gold:
   python scripts/show_ambiguous.py --config eval_config.json
   ```
 
+## Catálogo de fallos
+
+Además de los tests y los scripts de apoyo, el evaluador se ha comprobado con
+un catálogo de fallos hechos a mano: se toma **una llamada real** del gold y se
+crean 15 copias, cada una con **un solo fallo** del tipo que cometería un
+modelo. Al cambiar una sola cosa cada vez, se sabe exactamente qué métricas
+deberían moverse y cuánto. En la última comprobación (19/11/2026), los 15
+casos dieron exactamente el resultado esperado.
+
+| # | Fallo | Qué simula | Qué debe pasar |
+|---|---|---|---|
+| 1 | `[PER]` → `[ORG]` | Detecta el dato, tipo incorrecto | Privacidad y detección intactas; baja la clasificación |
+| 2 | `[PHONE]` → `[PHONE_PARTIAL]` | Confunde completa con parcial | Baja la clasificación, pero no la versión que une parciales |
+| 3 | `[PER]` → `[PER] Apellido` | Tapa solo parte del dato | Fuga; falla el estricto, acierta el solapamiento |
+| 4 | La etiqueta tapa una palabra de más | Tapa más de la cuenta | Sin fuga; falla el estricto; baja un poco la precisión por carácter |
+| 5 | `[PHONE]` → el número | No detecta el dato | Baja la cobertura; la llamada tiene fuga |
+| 6 | Una palabra normal → `[ORG]` | Detecta algo que no es PII | Sin fuga; baja la precisión |
+| 7 | `[ADDRESS]` → `[ADDRESS] [ADDRESS]` | Parte una mención en dos | Sin fuga (el espacio no cuenta); falla el estricto |
+| 8 | `[PER] de [ORG]` → `[ORG]` | Une dos menciones en una | Sin fuga; falla el estricto |
+| 9 | `[PHONE]` → `[phone]` | Etiqueta en minúsculas | Aviso; la línea cuenta como sin tapar |
+| 10 | `[PER]` → `[NAME]` | Etiqueta que no existe | Aviso; la línea cuenta como sin tapar |
+| 11 | `[PHONE]` → `[PHONE] número` | Marca en vez de sustituir | Aviso; la línea cuenta como sin tapar |
+| 12 | Una palabra cambiada fuera de las etiquetas | Reescribe el texto | Aviso; se pierden todas las menciones de esa línea |
+| 13 | Línea en blanco de más al final | Despiste de formato | Aviso; toda la llamada cuenta como no anonimizada |
+| 14 | Dos líneas unidas en una | Cambia la estructura | Aviso; toda la llamada cuenta como no anonimizada |
+| 15 | Archivo con otro nombre | Error al guardar | Aviso de predicción ausente; toda la llamada sin anonimizar |
+
+Lo que muestran los resultados:
+
+- **Estricto y privacidad miden cosas distintas**: los casos 3 y 4 dan el
+  mismo F1 estricto, pero el 3 tiene una fuga y el 4 no.
+- **Los fallos de formato pesan mucho**: una etiqueta en minúsculas (9)
+  puntúa igual que dejar el dato sin tapar (5), y una línea en blanco de más
+  (13) deja la llamada entera a cero.
+- **El aviso no distingue el tipo de fallo**: los casos 9 a 12 dan el mismo
+  aviso, aunque en el 11 el dato está a la vista y en el 9 solo hay un
+  despiste de formato.
+- **El F2 por carácter pesa por longitud**: perder un nombre de empresa largo
+  cuenta más que perder un trozo de teléfono.
+
+### Cómo repetirlo
+
+El catálogo vive en `data/error_cases/` (fuera de git, porque usa una llamada
+real): `synthetic/` y `gold/` con la llamada, `00_base/` con el gold sin
+cambios (debe dar todo a 1) y una carpeta por caso. Para evaluarlos todos:
+
+```bash
+for caso in data/error_cases/[0-9][0-9]_*/; do
+    echo "=================== $(basename $caso)"
+    python run.py evaluate --set caso data/error_cases/synthetic data/error_cases/gold --pred $caso \
+        | grep -E "AVISO|tapadas|fuga|F1 estricto|F2"
+done
+```
+
 ## Referencias
 
 - MEDDOCAN (Marimon et al., 2019): evaluación separada de detección de spans
