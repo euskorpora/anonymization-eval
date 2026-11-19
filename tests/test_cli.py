@@ -117,6 +117,18 @@ def test_check_gold_does_not_ignore_spacing(data, capsys):
     assert "Hay archivos que revisar." in capsys.readouterr().out
 
 
+def test_prediction_not_in_utf8_counts_as_not_anonymized(data, capsys):
+    tmp_path, config = data
+    pred = write(tmp_path / "pred", GOLD)
+    (pred / "llamada_2.json.txt").write_bytes("AGENT-1: ¿Su teléfono?\n".encode("latin-1"))
+    out = tmp_path / "results.json"
+    main(["evaluate", "--config", str(config), "--pred", str(pred), "--out", str(out)])
+    assert "no están en UTF-8" in capsys.readouterr().out
+    results = json.loads(out.read_text(encoding="utf-8"))
+    assert results["meta"]["prediction_alignment"]["not_utf8"] == 1
+    assert results["summary"]["pii_leaked_conversations"] == pytest.approx(1 / 2)
+
+
 def test_missing_prediction_counts_as_not_anonymized(data):
     tmp_path, config = data
     results = run_eval(tmp_path, config, {"llamada_1.json.txt": GOLD["llamada_1.json.txt"]})

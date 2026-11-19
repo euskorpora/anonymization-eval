@@ -142,13 +142,14 @@ def attach_predictions(docs: list[EvalDoc], pred_dir: Path) -> dict:
     solo los datos por etiquetas. Si no lo hace:
       - Una línea que no cuadra con el sintético se evalúa como si el modelo
         no hubiera tapado nada en esa línea.
-      - Si falta el archivo o tiene distinto número de líneas, se evalúa el
-        documento entero como no anonimizado.
+      - Si falta el archivo, no está en UTF-8 o tiene distinto número de
+        líneas, se evalúa el documento entero como no anonimizado.
 
     Devuelve un recuento de cómo fue el alineamiento de las predicciones.
     """
     stats = {"exact": 0, "ambiguous": 0, "with_mismatched_lines": 0,
-             "mismatched_lines": 0, "line_count_mismatch": 0, "missing": 0}
+             "mismatched_lines": 0, "line_count_mismatch": 0, "missing": 0,
+             "not_utf8": 0}
 
     for doc in docs:
         pred_path = find_prediction(pred_dir, doc.source, doc.doc_id)
@@ -157,7 +158,13 @@ def attach_predictions(docs: list[EvalDoc], pred_dir: Path) -> dict:
             stats["missing"] += 1
             continue
 
-        alignment = align(read_text(pred_path), doc.text, lenient_whitespace=True)
+        try:
+            pred_text = read_text(pred_path)
+        except UnicodeDecodeError:
+            stats["not_utf8"] += 1
+            continue
+
+        alignment = align(pred_text, doc.text, lenient_whitespace=True)
         doc.pred = alignment.spans
 
         if alignment.line_count_mismatch:
@@ -285,6 +292,9 @@ def evaluate(sets: list[DataSet], pred_dir: Path, out: Path | None,
     if pred_stats["missing"]:
         print(f"AVISO: faltan {pred_stats['missing']} predicciones "
               f"(se evalúan como sin anonimizar).")
+    if pred_stats["not_utf8"]:
+        print(f"AVISO: {pred_stats['not_utf8']} predicciones no están en UTF-8 "
+              f"(se evalúan como sin anonimizar).")
     if pred_stats["line_count_mismatch"]:
         print(f"AVISO: {pred_stats['line_count_mismatch']} predicciones tienen distinto número "
               f"de líneas que el sintético (se evalúan como sin anonimizar).")
@@ -292,7 +302,7 @@ def evaluate(sets: list[DataSet], pred_dir: Path, out: Path | None,
         print(f"AVISO: {pred_stats['with_mismatched_lines']} predicciones cambian texto fuera de "
               f"las etiquetas en {pred_stats['mismatched_lines']} líneas "
               f"(esas líneas se evalúan como sin anonimizar).")
-    if any(pred_stats[k] for k in ("missing", "line_count_mismatch", "with_mismatched_lines")):
+    if any(pred_stats[k] for k in ("missing", "not_utf8", "line_count_mismatch", "with_mismatched_lines")):
         print("       Motivo de cada caso: python run.py validate con los mismos datos y --pred.")
 
     results = evaluate_docs(docs, ignore_space=not keep_whitespace)

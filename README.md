@@ -16,12 +16,104 @@ For each call there are three files **with the same name**:
 
 The model must return the text **exactly as it received it**, replacing each
 piece of data with its label (`[PER]`, `[PHONE]`, `[EMAIL_PARTIAL]`…). The
-valid labels are defined in `src/anon_eval/config.py` and must match those in
-the data preparation repo.
+exact rules are in *Output format*.
 
 To compare gold and prediction character by character, both are aligned with
 the synthetic text: each label becomes a *span* (start and end position in the
 synthetic text).
+
+## Output format
+
+This is what a model must return for its output to be evaluated. A model
+whose output does not follow it is still evaluated, but the parts that do not
+follow it count as not anonymized (see *What happens if it is not followed*).
+
+### Files
+
+- **One `.txt` file per call**, with **the same name** as the synthetic file
+  it received (e.g. `2026043016121851903758428676268501.json.txt`).
+- All files in one folder (the one passed with `--pred`), or in one subfolder
+  per set named after the set (`pred/real/`, `pred/generated/`).
+- Encoding **UTF-8** (with or without BOM).
+- Line breaks `\n` or `\r\n`.
+
+### Lines
+
+- **The same number of lines as the synthetic file, in the same order**: line
+  *n* of the output is the anonymized version of line *n* of the input. Lines
+  must not be merged, split, added or removed.
+- Exception: blank lines at the **end** of the file (empty or only spaces) are
+  ignored. A blank line anywhere else counts as an extra line.
+
+### Text
+
+- Outside the labels, each line must be **identical to the synthetic line**:
+  same words, same punctuation, same capitalization, same speaker prefix
+  (`AGENT-1:`, `CLIENT-1:`…).
+- Exception: the amount of spacing does not matter. A run of spaces or tabs is
+  equivalent to any other run, and spaces at the start or end of a line are
+  ignored. A space that is not in the input, or a missing one, is a change
+  (`Holaque` vs. `Hola que`).
+- Each piece of data is **replaced** by its label: the original value must not
+  remain in the text, neither before nor after the label.
+- Text in brackets that is already in the input (`[INAUDIBLE]`…) is left as
+  it is.
+
+### Labels
+
+- Only the labels below (defined in `src/anon_eval/config.py`, which must match
+  the data preparation repo), **in uppercase and in square brackets**, e.g.
+  `[PER]` or `[PHONE_PARTIAL]`.
+- The `_PARTIAL` variant is for a fragment of the data instead of the whole
+  value (e.g. only the last digits of a phone number).
+- An identifier may be added after a colon (`[PER:CLIENTE]`). It is accepted
+  but not used in any metric.
+- One label per mention; two consecutive mentions get two labels
+  (`[PER] de [ORG]`).
+
+| Label | Partial | Kind |
+|---|---|---|
+| `PER` | `PER_PARTIAL` | PII: person name |
+| `ORG` | `ORG_PARTIAL` | PII: organization |
+| `LOC` | `LOC_PARTIAL` | PII: place |
+| `ADDRESS` | `ADDRESS_PARTIAL` | PII: postal address |
+| `PHONE` | `PHONE_PARTIAL` | PII: phone number |
+| `EMAIL` | `EMAIL_PARTIAL` | PII: e-mail address |
+| `ID` | `ID_PARTIAL` | PII: identity document number |
+| `IBAN` | `IBAN_PARTIAL` | PII: bank account |
+| `CARD` | `CARD_PARTIAL` | PII: card number |
+| `TIME` | `TIME_PARTIAL` | PII: date or time |
+| `AGE` | `AGE_PARTIAL` | PII: age |
+| `USERNAME` | `USERNAME_PARTIAL` | PII: user name |
+| `PASSWORD` | `PASSWORD_PARTIAL` | PII: password |
+| `URL` | `URL_PARTIAL` | PII: web address |
+| `QUANTITY` | `QUANTITY_PARTIAL` | Business content: amount |
+| `SERVICE` | `SERVICE_PARTIAL` | Business content: contracted service |
+
+Example:
+
+```text
+input:  CLIENT-1: Soy Maite Goikoetxea, mi móvil es el 612 345 678.
+output: CLIENT-1: Soy [PER], mi móvil es el [PHONE].
+```
+
+### What happens if it is not followed
+
+The rules above are about format. Which text a label covers, and whether its
+type is right, is not a format question: that is what the metrics measure.
+
+| Problem | Effect on the evaluation |
+|---|---|
+| Missing file (or saved under another name) | The whole call counts as not anonymized |
+| File not in UTF-8 | The whole call counts as not anonymized |
+| Different number of lines | The whole call counts as not anonymized |
+| A line with changed text, a lowercase label (`[phone]`), a label that does not exist (`[NAME]`) or the original value next to the label (`[PHONE] 612 345 678`) | That line counts as not anonymized; the rest of the call is evaluated normally |
+| Extra files | Ignored |
+
+Except for extra files, `evaluate` prints a warning with the number of
+affected files or lines. `python run.py validate` (see *Usage*) explains the
+reason for each one, extra files included. Run it before evaluating a new
+model.
 
 ## Installation
 
@@ -157,25 +249,9 @@ all calls), not as an average of per-call scores.
   points.
 - **Privacy**: any label counts as masking, even if its type is wrong. Masking
   `Ane` with `[ORG]` is not a leak (it is a classification error).
-- **The model must not change the text**: outside the labels, the output must
-  be identical to the synthetic text. A line that does not match (changed
-  text, a label not defined in `config.py`…) is evaluated as if the model had
-  masked nothing on that line. If the number of lines changes, the whole
-  document is evaluated as not anonymized. In both cases a warning is printed,
-  and `python run.py validate` explains the reason for each line.
-- **Spacing in predictions**: differences in the amount of spacing are
-  ignored. A run of spaces or tabs is equivalent to any other run (one space,
-  two spaces, a tab), and spaces at the start or end of a line do not count.
-  A space that is not in the synthetic text, or a missing one, is still a
-  change (`Holaque` vs. `Hola que`). This applies only to predictions: the
-  gold must match the synthetic text exactly.
-- **Blank lines at the end**: empty lines at the end of the file (only a line
-  break, no spaces) are ignored when comparing the number of lines, in both
-  the prediction and the synthetic text. An extra blank line at the end is
-  therefore harmless, but a blank line in the middle still shifts every
-  following line and the whole call counts as not anonymized.
-- **Missing prediction**: if the output for a call is missing, it is evaluated
-  as if the model had anonymized nothing.
+- **Predictions that do not follow the format**: see *Output format*. The
+  spacing and trailing blank line tolerances apply only to predictions; the
+  gold must match the synthetic text exactly (apart from line breaks, below).
 - **Ambiguous lines**: if a label's value contains the same text that separates
   it from the next label (e.g. `[PER] de [ORG]` with a name containing "de"),
   there are several possible splits and the shortest one is always used. Gold
