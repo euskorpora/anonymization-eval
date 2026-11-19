@@ -106,7 +106,8 @@ formatting. It does not change any score. For each file and line it reports:
 
 A line can have several problems at once; all of them are listed. Text in
 brackets that is already in the synthetic text (e.g. `[INAUDIBLE]`) is not
-treated as a label. `--max-lines` limits how many problem lines are shown per
+treated as a label. Spacing differences are not reported, since the
+evaluation ignores them (see *Conventions*). `--max-lines` limits how many problem lines are shown per
 file (10 by default). The command exits with code 1 if there is any problem.
 When `evaluate` prints a format warning, it points to this command.
 
@@ -162,6 +163,12 @@ all calls), not as an average of per-call scores.
   masked nothing on that line. If the number of lines changes, the whole
   document is evaluated as not anonymized. In both cases a warning is printed,
   and `python run.py validate` explains the reason for each line.
+- **Spacing in predictions**: differences in the amount of spacing are
+  ignored. A run of spaces or tabs is equivalent to any other run (one space,
+  two spaces, a tab), and spaces at the start or end of a line do not count.
+  A space that is not in the synthetic text, or a missing one, is still a
+  change (`Holaque` vs. `Hola que`). This applies only to predictions: the
+  gold must match the synthetic text exactly.
 - **Blank lines at the end**: empty lines at the end of the file (only a line
   break, no spaces) are ignored when comparing the number of lines, in both
   the prediction and the synthetic text. An extra blank line at the end is

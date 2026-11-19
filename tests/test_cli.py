@@ -98,6 +98,25 @@ def test_extra_blank_line_at_the_end_does_not_count(data, capsys):
     assert summary["classification_strict_macro_f1"] == 1.0
 
 
+def test_spacing_differences_in_predictions_are_ignored(data, capsys):
+    tmp_path, config = data
+    results = run_eval(tmp_path, config, {
+        "llamada_1.json.txt": GOLD["llamada_1.json.txt"].replace(" de ", "  de ").replace("DNI ", "DNI\t"),
+        "llamada_2.json.txt": GOLD["llamada_2.json.txt"].replace("\n", "  \n"),
+    })
+    assert "AVISO" not in capsys.readouterr().out
+    assert results["summary"]["detection_strict_f1"] == 1.0
+    assert results["summary"]["pii_mention_coverage"] == 1.0
+
+
+def test_check_gold_does_not_ignore_spacing(data, capsys):
+    tmp_path, config = data
+    (tmp_path / "gold" / "llamada_1.json.txt").write_text(
+        GOLD["llamada_1.json.txt"].replace(" de ", "  de "), encoding="utf-8")
+    main(["check-gold", "--config", str(config)])
+    assert "Hay archivos que revisar." in capsys.readouterr().out
+
+
 def test_missing_prediction_counts_as_not_anonymized(data):
     tmp_path, config = data
     results = run_eval(tmp_path, config, {"llamada_1.json.txt": GOLD["llamada_1.json.txt"]})

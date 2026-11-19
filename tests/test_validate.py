@@ -60,8 +60,17 @@ def test_changed_case_outside_tags():
     assert details("A: soy [PER].\n", "A: Soy Ane.\n") == ["«Soy» → «soy»"]
 
 
-def test_extra_space_next_to_tag_is_text_changed():
-    assert reasons("A: Soy  [PER].\n", "A: Soy Ane.\n") == [("text_changed", 1)]
+def test_spacing_differences_are_not_a_problem():
+    for pred in ("A: Soy  [PER].\n", "A:\tSoy [PER].\n", "  A: Soy [PER].  \n"):
+        assert validate_text(pred, "A: Soy Ane.\n") == [], repr(pred)
+
+
+def test_missing_space_is_text_changed():
+    assert details("A: Soy [PER] yque tal.\n", "A: Soy Ane y que tal.\n") == ["«y que» → «yque»"]
+
+
+def test_spacing_is_not_reported_next_to_a_real_change():
+    assert details("A:  soy [PER].\n", "A: Soy Ane.\n") == ["«Soy» → «soy»"]
 
 
 def test_only_bad_lines_are_reported():

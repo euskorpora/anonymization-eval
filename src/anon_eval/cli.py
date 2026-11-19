@@ -157,7 +157,7 @@ def attach_predictions(docs: list[EvalDoc], pred_dir: Path) -> dict:
             stats["missing"] += 1
             continue
 
-        alignment = align(read_text(pred_path), doc.text)
+        alignment = align(read_text(pred_path), doc.text, lenient_whitespace=True)
         doc.pred = alignment.spans
 
         if alignment.line_count_mismatch:

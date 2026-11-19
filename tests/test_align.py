@@ -119,6 +119,50 @@ def test_trailing_line_with_spaces_is_not_blank():
     assert result.line_count_mismatch
 
 
+# ------------------------------------------------- espaciado (predicciones)
+
+def test_spacing_differences_fail_in_strict_mode():
+    # El gold se alinea en modo estricto: un espacio de más es un error.
+    assert align("A: Soy  [PER].\n", "A: Soy Ane.\n").status == "failed"
+
+
+def test_lenient_spacing_gives_the_same_spans():
+    synthetic = "A: Hola, soy Ane de Kalea.\n"
+    expected = align("A: Hola, soy [PER] de [ORG].\n", synthetic).spans
+    for pred in ("A: Hola,  soy [PER]  de [ORG].\n",
+                 "A: Hola,\tsoy [PER] de\t[ORG].\n",
+                 "   A: Hola, soy [PER] de [ORG].   \n"):
+        result = align(pred, synthetic, lenient_whitespace=True)
+        assert result.status == "exact", repr(pred)
+        assert [(s.start, s.end, s.label) for s in result.spans] == \
+               [(s.start, s.end, s.label) for s in expected]
+
+
+def test_lenient_spacing_with_double_space_in_synthetic():
+    # Un tramo de espacios del modelo equivale a uno más largo del sintético,
+    # y los espacios no acaban dentro del span.
+    synthetic = "A: Soy  Ane  de Kalea.\n"
+    result = align("A: Soy [PER] de [ORG].\n", synthetic, lenient_whitespace=True)
+    assert result.status == "exact"
+    assert values(synthetic, result) == [("Ane", "PER"), ("Kalea", "ORG")]
+
+
+def test_lenient_spacing_does_not_accept_missing_or_new_spaces():
+    synthetic = "A: Hola que tal, Ane.\n"
+    assert align("A: Holaque tal, [PER].\n", synthetic, lenient_whitespace=True).mismatched_lines == [1]
+    assert align("A: Hola que tal , [PER].\n", synthetic, lenient_whitespace=True).mismatched_lines == [1]
+
+
+def test_lenient_spacing_line_without_tags():
+    assert align("A:  Vale. \n", "A: Vale.\n", lenient_whitespace=True).status == "exact"
+    assert align("A: Vale!\n", "A: Vale.\n", lenient_whitespace=True).status == "failed"
+
+
+def test_lenient_trailing_line_with_spaces_is_blank():
+    result = align("A: Soy [PER].\n   \n", "A: Soy Ane.\n", lenient_whitespace=True)
+    assert result.status == "exact"
+
+
 def test_unknown_label_is_not_a_tag():
     # [NAME] no está en config.LABELS: se trata como texto y la línea no cuadra.
     result = align("A: Soy [NAME].\n", "A: Soy Ane.\n")

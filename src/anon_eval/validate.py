@@ -6,6 +6,8 @@ from difflib import SequenceMatcher
 
 from .align import (
     KNOWN_TAG_RE,
+    SPACE_RUN_RE,
+    SPACES,
     align_line_exact,
     drop_trailing_blank_lines,
     find_tags,
@@ -98,7 +100,8 @@ def _fix_labels(pred: str, synthetic: str) -> tuple[str, list[Problem]]:
 
 
 def _aligns(pred: str, synthetic: str) -> bool:
-    return align_line_exact(pred, synthetic, find_tags(pred))[0] is not None
+    # Igual que la evaluación: las diferencias de espaciado no cuentan.
+    return align_line_exact(pred, synthetic, find_tags(pred), lenient_whitespace=True)[0] is not None
 
 
 def _tokens(text: str) -> list[str]:
@@ -120,6 +123,10 @@ def _only_tags(tokens: list[str]) -> bool:
     return any(map(_is_tag, tokens)) and all(_is_tag(t) or t.isspace() for t in tokens)
 
 
+def _normalize_spaces(line: str) -> str:
+    return SPACE_RUN_RE.sub(" ", line.strip(SPACES))
+
+
 def _same_edges(before: list[str], after: list[str]) -> bool:
     """Al sustituir el valor no se quita ni se añade espacio en los extremos."""
     def edges(tokens):
@@ -136,7 +143,9 @@ def _diff(pred: str, synthetic: str) -> list[Problem]:
     - Etiqueta añadida sin quitar nada: el valor sigue junto a la etiqueta.
     - Cualquier otra diferencia: texto cambiado fuera de las etiquetas.
     """
-    pred_tokens, synthetic_tokens = _tokens(pred), _tokens(synthetic)
+    # El espaciado no cuenta (como en la evaluación): se normaliza antes.
+    pred_tokens = _tokens(_normalize_spaces(pred))
+    synthetic_tokens = _tokens(_normalize_spaces(synthetic))
     matcher = SequenceMatcher(None, synthetic_tokens, pred_tokens, autojunk=False)
     values, changes = [], []
 
@@ -193,8 +202,8 @@ def _line_count_detail(pred_lines: list[str], synthetic_lines: list[str]) -> str
 
 def validate_text(pred_text: str, synthetic_text: str) -> list[Problem]:
     """Problemas de formato de una predicción frente a su sintético."""
-    pred_lines = drop_trailing_blank_lines(split_lines(pred_text))
-    synthetic_lines = drop_trailing_blank_lines(split_lines(synthetic_text))
+    pred_lines = drop_trailing_blank_lines(split_lines(pred_text), lenient_whitespace=True)
+    synthetic_lines = drop_trailing_blank_lines(split_lines(synthetic_text), lenient_whitespace=True)
 
     if len(pred_lines) != len(synthetic_lines):
         return [Problem("line_count", _line_count_detail(pred_lines, synthetic_lines))]
