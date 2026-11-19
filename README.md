@@ -1,29 +1,29 @@
 # anonymization-eval
 
-Repositorio de evaluación de sistemas de anonimización de transcripciones
-telefónicas. Compara el resultado de un modelo con el ground truth anotado a
-mano y calcula métricas de privacidad, detección y clasificación.
+Evaluation repository for anonymization systems applied to phone call
+transcripts. It compares a model's output against hand-annotated ground truth
+and computes privacy, detection and classification metrics.
 
-## Qué se compara
+## What is compared
 
-Para cada llamada hay tres archivos **con el mismo nombre**:
+For each call there are three files **with the same name**:
 
-| | Qué es | Ejemplo |
+| | What it is | Example |
 |---|---|---|
-| **synthetic** | Lo que recibe el modelo: la llamada con valores falsos | `AGENT-1: Gracias, Marta Etxeberria, buen día.` |
-| **gold** | Ground truth: la llamada anonimizada a mano y revisada | `AGENT-1: Gracias, [PER], buen día.` |
-| **pred** | Resultado del modelo: su versión anonimizada | `AGENT-1: Gracias, [PER], buen día.` |
+| **synthetic** | What the model receives: the call with fake values | `AGENT-1: Gracias, Marta Etxeberria, buen día.` |
+| **gold** | Ground truth: the call anonymized by hand and reviewed | `AGENT-1: Gracias, [PER], buen día.` |
+| **pred** | The model's output: its anonymized version | `AGENT-1: Gracias, [PER], buen día.` |
 
-El modelo tiene que devolver el texto **igual que lo recibió**, sustituyendo
-cada dato por su etiqueta (`[PER]`, `[PHONE]`, `[EMAIL_PARTIAL]`…). Las
-etiquetas válidas están en `src/anon_eval/config.py` y deben coincidir con las
-del repo de preparación de datos.
+The model must return the text **exactly as it received it**, replacing each
+piece of data with its label (`[PER]`, `[PHONE]`, `[EMAIL_PARTIAL]`…). The
+valid labels are defined in `src/anon_eval/config.py` and must match those in
+the data preparation repo.
 
-Para comparar gold y predicción carácter a carácter, los dos se alinean con el
-texto sintético: cada etiqueta pasa a ser un *span* (posición de inicio y fin en
-el sintético).
+To compare gold and prediction character by character, both are aligned with
+the synthetic text: each label becomes a *span* (start and end position in the
+synthetic text).
 
-## Instalación
+## Installation
 
 ```bash
 python3 -m venv .venv
@@ -31,10 +31,10 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Configuración de los datos
+## Data configuration
 
-**Los datos no van en el repo.** Copia `eval_config.example.json` como
-`eval_config.json` (está en `.gitignore`) y pon tus rutas:
+**The data is not stored in the repo.** Copy `eval_config.example.json` to
+`eval_config.json` (it is in `.gitignore`) and set your paths:
 
 ```json
 {
@@ -45,178 +45,184 @@ pip install -r requirements.txt
 }
 ```
 
-Cada conjunto (`real`, `generated`…) se evalúa junto con los demás y también
-por separado.
+Each set (`real`, `generated`…) is evaluated together with the others and also
+on its own.
 
-También se pueden pasar las carpetas sin archivo de configuración:
-`--set NOMBRE CARPETA_SINTETICA CARPETA_GOLD` (repetible).
+The folders can also be passed without a config file:
+`--set NAME SYNTHETIC_DIR GOLD_DIR` (repeatable).
 
-## Uso
+## Usage
 
-### 1. Comprobar el ground truth
+### 1. Check the ground truth
 
 ```bash
 python run.py check-gold --config eval_config.json
 ```
 
-Verifica que cada archivo del gold se alinea con su sintético (el texto fuera de
-las etiquetas tiene que ser idéntico). Muestra los archivos con problemas:
+Verifies that each gold file aligns with its synthetic file (the text outside
+the labels must be identical). It lists the files with problems:
 
-- **Fallidos**: el gold y el sintético no cuadran. Quedan fuera de la
-  evaluación hasta que se corrijan.
-- **Ambiguos**: líneas donde el valor sintético contiene el mismo texto que
-  separa dos etiquetas (`Bai, [ADDRESS], [LOC] da.` frente a
-  `Bai, Madril kalea, 43, Bilbo da.`). Se alinean, pero conviene revisarlas.
+- **Failed**: the gold and the synthetic file do not match. They are excluded
+  from the evaluation until fixed.
+- **Ambiguous**: lines where the synthetic value contains the same text that
+  separates two labels (`Bai, [ADDRESS], [LOC] da.` vs.
+  `Bai, Madril kalea, 43, Bilbo da.`). They are aligned, but should be
+  reviewed.
 
-Con `--export gold_spans.jsonl` guarda los spans del gold.
+With `--export gold_spans.jsonl` the gold spans are saved to a file.
 
-### 2. Evaluar un modelo
+### 2. Evaluate a model
 
 ```bash
-python run.py evaluate --config eval_config.json --pred /ruta/salidas_modelo --name modelo_x --out results/modelo_x.json
+python run.py evaluate --config eval_config.json --pred /path/to/model_outputs --name model_x --out results/model_x.json
 ```
 
-- `--pred`: carpeta con las salidas del modelo, con los mismos nombres de
-  archivo que el gold (también se aceptan en subcarpetas con el nombre del
-  conjunto, p. ej. `pred/real/...`).
-- `--out`: JSON con todas las métricas. En pantalla se muestra el resumen.
-- `--keep-whitespace`: contar los espacios en las métricas por carácter (por
-  defecto se ignoran).
+- `--pred`: folder with the model outputs, using the same file names as the
+  gold (subfolders named after the set are also accepted, e.g.
+  `pred/real/...`).
+- `--out`: JSON file with all the metrics. A summary is printed on screen.
+- `--keep-whitespace`: count whitespace in the character-level metrics
+  (ignored by default).
 
-## Métricas
+## Metrics
 
-### Resumen (lo que se muestra en pantalla)
+### Summary (printed on screen)
 
-| Métrica | Qué mide |
+The tool prints its output in Spanish; the on-screen label is shown in
+brackets.
+
+| Metric | What it measures |
 |---|---|
-| Menciones totalmente tapadas (PII) | % de menciones de datos personales con **todos** sus caracteres tapados |
-| Conversaciones con fuga (PII) | % de llamadas con al menos un dato personal sin tapar del todo |
-| F1 estricto (detección) | Spans con los mismos límites exactos, sin mirar el tipo |
-| F2 por carácter (detección) | Caracteres sensibles tapados, dando el doble de peso al recall |
-| F1 estricto micro / macro (clasificación) | Mismos límites **y** misma etiqueta; macro = media por etiqueta |
+| Fully masked mentions (PII) [*Menciones totalmente tapadas*] | % of personal data mentions with **all** their characters masked |
+| Conversations with leaks (PII) [*Conversaciones con fuga*] | % of calls with at least one personal data item not fully masked |
+| Strict F1 (detection) [*F1 estricto*] | Spans with exactly the same boundaries, ignoring the type |
+| Character F2 (detection) [*F2 por carácter*] | Sensitive characters masked, weighting recall twice as much |
+| Strict micro / macro F1 (classification) [*F1 estricto micro / macro*] | Same boundaries **and** same label; macro = mean over labels |
 
-### Resultados completos (`--out`)
+### Full results (`--out`)
 
-Para el conjunto completo (`overall`) y para cada origen (`by_source`), y en
-cada caso para todas las etiquetas (`all`), solo PII (`pii`) y solo contenido
-comercial (`content`: `QUANTITY`, `SERVICE`):
+For the whole corpus (`overall`) and for each source (`by_source`), and in each
+case for all labels (`all`), PII only (`pii`) and business content only
+(`content`: `QUANTITY`, `SERVICE`):
 
-- **detection** (sin tipo): precisión, recall, F1 y F2 con tres criterios:
-  - `strict`: mismo inicio y mismo fin.
-  - `overlap`: los spans se pisan.
-  - `char`: posición a posición.
-- **classification** (con tipo): los mismos tres criterios exigiendo la misma
-  etiqueta, con `micro`, `macro` y `per_label`.
-- **classification_base_labels**: igual, pero uniendo cada etiqueta con su
-  parcial (`PHONE_PARTIAL` cuenta como `PHONE`).
-- **privacy**: cobertura de menciones y de menciones parciales, y
-  conversaciones con fuga.
+- **detection** (type-agnostic): precision, recall, F1 and F2 under three
+  criteria:
+  - `strict`: same start and same end.
+  - `overlap`: the spans overlap.
+  - `char`: position by position.
+- **classification** (type-aware): the same three criteria, requiring the same
+  label, with `micro`, `macro` and `per_label`.
+- **classification_base_labels**: the same, but merging each label with its
+  partial variant (`PHONE_PARTIAL` counts as `PHONE`).
+- **privacy**: coverage of mentions and of partial mentions, and conversations
+  with leaks.
 
-En `meta.prediction_alignment` se indica cuántas predicciones cuadraron con el
-sintético y cuántas no (ver *Convenciones*).
+`meta.prediction_alignment` reports how many predictions matched the synthetic
+text and how many did not (see *Conventions*).
 
-Todas las métricas se calculan sobre el corpus completo (sumando aciertos y
-errores de todas las llamadas), no como media de cada llamada.
+All metrics are computed over the whole corpus (summing hits and errors across
+all calls), not as an average of per-call scores.
 
-## Convenciones
+## Conventions
 
-- **Offsets**: sobre el texto sintético completo (prefijos de hablante y saltos
-  de línea incluidos), base 0, inicio inclusivo y fin exclusivo, en code points
-  de Unicode.
-- **Privacidad**: cualquier etiqueta tapa, aunque su tipo sea incorrecto. Tapar
-  `Ane` con `[ORG]` no es una fuga (sí un error de clasificación).
-- **El modelo no puede cambiar el texto**: fuera de las etiquetas, la salida
-  tiene que ser idéntica al sintético. Una línea que no cuadra (texto cambiado,
-  etiqueta que no está en `config.py`…) se evalúa como si el modelo no hubiera
-  tapado nada en esa línea. Si cambia el número de líneas, todo el documento
-  se evalúa como no anonimizado. En los dos casos se avisa por pantalla.
-- **Predicción ausente**: si falta la salida de una llamada, se evalúa como si
-  el modelo no hubiera anonimizado nada.
-- **Líneas ambiguas**: si el valor de una etiqueta contiene el mismo texto que
-  la separa de la siguiente (p. ej. `[PER] de [ORG]` con un nombre que contiene
-  "de"), hay varios cortes posibles y se usa siempre el más corto. Gold y
-  predicción se alinean con la misma regla, así que una predicción idéntica al
-  gold puntúa igual que el gold. En el dataset actual hay 4 líneas así;
-  revisadas a mano, en 1 el corte no es el correcto. No afecta a las métricas
-  de privacidad. Se pueden revisar con `scripts/show_ambiguous.py`.
-- **Saltos de línea**: al comprobar el gold no se tienen en cuenta las
-  diferencias de saltos de línea (`\r\n` frente a `\n`, o la falta de salto
-  final) entre el gold y el sintético.
-- **Macro F1**: es la media sobre las etiquetas que aparecen en el gold **o**
-  en la predicción. Una etiqueta que el modelo predice pero que no está en el
-  gold entra en la media con F1 = 0, así que inventarse etiquetas penaliza.
-  Con pocos datos, esto puede bajar mucho la macro respecto a la micro.
+- **Offsets**: over the full synthetic text (speaker prefixes and line breaks
+  included), 0-based, start inclusive and end exclusive, in Unicode code
+  points.
+- **Privacy**: any label counts as masking, even if its type is wrong. Masking
+  `Ane` with `[ORG]` is not a leak (it is a classification error).
+- **The model must not change the text**: outside the labels, the output must
+  be identical to the synthetic text. A line that does not match (changed
+  text, a label not defined in `config.py`…) is evaluated as if the model had
+  masked nothing on that line. If the number of lines changes, the whole
+  document is evaluated as not anonymized. In both cases a warning is printed.
+- **Missing prediction**: if the output for a call is missing, it is evaluated
+  as if the model had anonymized nothing.
+- **Ambiguous lines**: if a label's value contains the same text that separates
+  it from the next label (e.g. `[PER] de [ORG]` with a name containing "de"),
+  there are several possible splits and the shortest one is always used. Gold
+  and prediction are aligned with the same rule, so a prediction identical to
+  the gold scores the same as the gold. The current dataset has 4 such lines;
+  after manual review, the split is wrong in 1 of them. Privacy metrics are not
+  affected. They can be reviewed with `scripts/show_ambiguous.py`.
+- **Line breaks**: when checking the gold, line break differences (`\r\n` vs.
+  `\n`, or a missing final newline) between the gold and the synthetic text
+  are ignored.
+- **Macro F1**: the mean over the labels that appear in the gold **or** in the
+  prediction. A label the model predicts but that is not in the gold enters the
+  mean with F1 = 0, so inventing labels is penalized. With little data, this
+  can pull the macro score well below the micro score.
 
-## Scripts de apoyo
+## Helper scripts
 
-En `scripts/` hay dos herramientas para comprobar el evaluador y el gold:
+`scripts/` contains two tools for checking the evaluator and the gold:
 
-- **`perturb_gold.py`**: genera predicciones estropeadas a propósito a partir
-  del gold y calcula qué resultados debería dar el evaluador con ellas. Sirve
-  para comprobar que las métricas se comportan bien con modelos imperfectos.
-  Tiene tres modos: `drop` (quita etiquetas), `swap` (cambia etiquetas) y
-  `edit` (cambia texto fuera de las etiquetas).
+- **`perturb_gold.py`**: generates deliberately broken predictions from the
+  gold and computes the results the evaluator should give for them. Useful to
+  check that the metrics behave correctly with imperfect models. It has three
+  modes: `drop` (removes labels), `swap` (changes labels) and `edit` (changes
+  text outside the labels).
 
   ```bash
   python scripts/perturb_gold.py --config eval_config.json --mode drop --rate 0.1 --out data/pred_drop10
   python run.py evaluate --config eval_config.json --pred data/pred_drop10
   ```
 
-  Los valores esperados que imprime el script tienen que coincidir con la
-  columna `global` del evaluador.
+  The expected values printed by the script must match the evaluator's
+  `global` column.
 
-- **`show_ambiguous.py`**: muestra las líneas ambiguas del gold con los dos
-  cortes posibles, para revisarlas a mano.
+- **`show_ambiguous.py`**: shows the ambiguous gold lines with both possible
+  splits, for manual review.
 
   ```bash
   python scripts/show_ambiguous.py --config eval_config.json
   ```
 
-## Catálogo de fallos
+## Error catalog
 
-Además de los tests y los scripts de apoyo, el evaluador se ha comprobado con
-un catálogo de fallos hechos a mano: se toma **una llamada real** del gold y se
-crean 15 copias, cada una con **un solo fallo** del tipo que cometería un
-modelo. Al cambiar una sola cosa cada vez, se sabe exactamente qué métricas
-deberían moverse y cuánto. En la última comprobación (19/11/2026), los 15
-casos dieron exactamente el resultado esperado.
+Besides the tests and helper scripts, the evaluator has been checked against a
+hand-made error catalog: **one real call** is taken from the gold and 15 copies
+are created, each with **a single error** of the kind a model would make.
+Since only one thing changes each time, we know exactly which metrics should
+move and by how much. In the latest check (2026-11-19), all 15 cases gave
+exactly the expected result.
 
-| # | Fallo | Qué simula | Qué debe pasar |
+| # | Error | What it simulates | What should happen |
 |---|---|---|---|
-| 1 | `[PER]` → `[ORG]` | Detecta el dato, tipo incorrecto | Privacidad y detección intactas; baja la clasificación |
-| 2 | `[PHONE]` → `[PHONE_PARTIAL]` | Confunde completa con parcial | Baja la clasificación, pero no la versión que une parciales |
-| 3 | `[PER]` → `[PER] Apellido` | Tapa solo parte del dato | Fuga; falla el estricto, acierta el solapamiento |
-| 4 | La etiqueta tapa una palabra de más | Tapa más de la cuenta | Sin fuga; falla el estricto; baja un poco la precisión por carácter |
-| 5 | `[PHONE]` → el número | No detecta el dato | Baja la cobertura; la llamada tiene fuga |
-| 6 | Una palabra normal → `[ORG]` | Detecta algo que no es PII | Sin fuga; baja la precisión |
-| 7 | `[ADDRESS]` → `[ADDRESS] [ADDRESS]` | Parte una mención en dos | Sin fuga (el espacio no cuenta); falla el estricto |
-| 8 | `[PER] de [ORG]` → `[ORG]` | Une dos menciones en una | Sin fuga; falla el estricto |
-| 9 | `[PHONE]` → `[phone]` | Etiqueta en minúsculas | Aviso; la línea cuenta como sin tapar |
-| 10 | `[PER]` → `[NAME]` | Etiqueta que no existe | Aviso; la línea cuenta como sin tapar |
-| 11 | `[PHONE]` → `[PHONE] número` | Marca en vez de sustituir | Aviso; la línea cuenta como sin tapar |
-| 12 | Una palabra cambiada fuera de las etiquetas | Reescribe el texto | Aviso; se pierden todas las menciones de esa línea |
-| 13 | Línea en blanco de más al final | Despiste de formato | Aviso; toda la llamada cuenta como no anonimizada |
-| 14 | Dos líneas unidas en una | Cambia la estructura | Aviso; toda la llamada cuenta como no anonimizada |
-| 15 | Archivo con otro nombre | Error al guardar | Aviso de predicción ausente; toda la llamada sin anonimizar |
+| 1 | `[PER]` → `[ORG]` | Detects the data, wrong type | Privacy and detection unaffected; classification drops |
+| 2 | `[PHONE]` → `[PHONE_PARTIAL]` | Confuses full with partial | Classification drops, but not the version that merges partials |
+| 3 | `[PER]` → `[PER] Surname` | Masks only part of the data | Leak; strict fails, overlap matches |
+| 4 | The label covers one extra word | Masks too much | No leak; strict fails; character precision drops slightly |
+| 5 | `[PHONE]` → the number | Misses the data | Coverage drops; the call has a leak |
+| 6 | A regular word → `[ORG]` | Detects something that is not PII | No leak; precision drops |
+| 7 | `[ADDRESS]` → `[ADDRESS] [ADDRESS]` | Splits one mention in two | No leak (the space does not count); strict fails |
+| 8 | `[PER] de [ORG]` → `[ORG]` | Merges two mentions into one | No leak; strict fails |
+| 9 | `[PHONE]` → `[phone]` | Lowercase label | Warning; the line counts as unmasked |
+| 10 | `[PER]` → `[NAME]` | Label that does not exist | Warning; the line counts as unmasked |
+| 11 | `[PHONE]` → `[PHONE] number` | Tags instead of replacing | Warning; the line counts as unmasked |
+| 12 | A word changed outside the labels | Rewrites the text | Warning; all mentions on that line are lost |
+| 13 | Extra blank line at the end | Formatting slip | Warning; the whole call counts as not anonymized |
+| 14 | Two lines merged into one | Changes the structure | Warning; the whole call counts as not anonymized |
+| 15 | File with a different name | Saving error | Missing prediction warning; the whole call is not anonymized |
 
-Lo que muestran los resultados:
+What the results show:
 
-- **Estricto y privacidad miden cosas distintas**: los casos 3 y 4 dan el
-  mismo F1 estricto, pero el 3 tiene una fuga y el 4 no.
-- **Los fallos de formato pesan mucho**: una etiqueta en minúsculas (9)
-  puntúa igual que dejar el dato sin tapar (5), y una línea en blanco de más
-  (13) deja la llamada entera a cero.
-- **El aviso no distingue el tipo de fallo**: los casos 9 a 12 dan el mismo
-  aviso, aunque en el 11 el dato está a la vista y en el 9 solo hay un
-  despiste de formato.
-- **El F2 por carácter pesa por longitud**: perder un nombre de empresa largo
-  cuenta más que perder un trozo de teléfono.
+- **Strict and privacy measure different things**: cases 3 and 4 give the
+  same strict F1, but case 3 has a leak and case 4 does not.
+- **Formatting errors weigh heavily**: a lowercase label (9) scores the same
+  as leaving the data unmasked (5), and an extra blank line (13) drops the
+  whole call to zero.
+- **The warning does not distinguish the kind of error**: cases 9 to 12 give
+  the same warning, even though in 11 the data is exposed and in 9 it is just
+  a formatting slip.
+- **Character F2 is weighted by length**: missing a long company name counts
+  more than missing part of a phone number.
 
-### Cómo repetirlo
+### How to reproduce it
 
-El catálogo vive en `data/error_cases/` (fuera de git, porque usa una llamada
-real): `synthetic/` y `gold/` con la llamada, `00_base/` con el gold sin
-cambios (debe dar todo a 1) y una carpeta por caso. Para evaluarlos todos:
+The catalog lives in `data/error_cases/` (outside git, because it uses a real
+call): `synthetic/` and `gold/` with the call, `00_base/` with the unchanged
+gold (should score 1 on everything) and one folder per case. To evaluate all
+of them (the `grep` pattern matches the tool's Spanish output):
 
 ```bash
 for caso in data/error_cases/[0-9][0-9]_*/; do
@@ -226,15 +232,16 @@ for caso in data/error_cases/[0-9][0-9]_*/; do
 done
 ```
 
-## Referencias
+## References
 
-- MEDDOCAN (Marimon et al., 2019): evaluación separada de detección de spans
-  sensibles y de clasificación por tipo; el recall como métrica crítica.
-- i2b2/UTHealth 2014 (Stubbs y Uzuner, 2015): micro F1 con criterios estricto y
-  relajado.
-- SemEval-2013 Task 9.1: esquemas estricto / parcial, con y sin tipo.
-- SemEval-2021 Task 5, Toxic Spans (Pavlopoulos et al., 2021): F1 por carácter.
-- TAB (Pilán et al., 2022): recall como medida de protección de la privacidad.
+- MEDDOCAN (Marimon et al., 2019): separate evaluation of sensitive span
+  detection and type classification; recall as the critical metric.
+- i2b2/UTHealth 2014 (Stubbs and Uzuner, 2015): micro F1 with strict and
+  relaxed criteria.
+- SemEval-2013 Task 9.1: strict / partial schemes, with and without type.
+- SemEval-2021 Task 5, Toxic Spans (Pavlopoulos et al., 2021): character-level
+  F1.
+- TAB (Pilán et al., 2022): recall as a measure of privacy protection.
 
 ## Tests
 
@@ -242,4 +249,4 @@ done
 python -m pytest tests -v
 ```
 
-Todos los tests usan ejemplos inventados.
+All tests use made-up examples.
