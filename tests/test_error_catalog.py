@@ -273,3 +273,45 @@ def test_char_f2_weights_by_length(results):
     phone = results["09_minusculas"][0]["summary"]
     assert name["pii_mention_coverage"] == phone["pii_mention_coverage"]
     assert name["detection_char_f2"] != phone["detection_char_f2"]
+
+
+# ============================================================
+# VALIDADOR: EL MOTIVO DE CADA FALLO DE FORMATO
+# ============================================================
+#
+# Los casos 09 a 12 dan el mismo aviso al evaluar; el validador tiene que
+# distinguirlos. Los demás (fallos de anonimización, no de formato) tienen que
+# pasar la validación sin ningún problema.
+
+VALIDATION = {
+    "09_minusculas":          [("lowercase_label", 13, "[phone] (debe ser [PHONE])")],
+    "10_etiqueta_inventada":  [("unknown_label", 5, "[NAME]")],
+    "11_marca_sin_sustituir": [("value_next_to_tag", 13, "[PHONE] 612 345")],
+    "12_texto_cambiado":      [("text_changed", 16, "«Perfecto» → «Vale»")],
+    "14_lineas_unidas":       [("line_count", None, "17 y el sintético 18; deja de cuadrar en la línea 1")],
+}
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if NAME in CASES[c]])
+def test_validator_explains_each_case(case):
+    from anon_eval.validate import validate_text
+    problems = validate_text(CASES[case][NAME], SYNTHETIC)
+    expected = VALIDATION.get(case, [])
+    assert len(problems) == len(expected)
+    for problem, (reason, line_no, detail) in zip(problems, expected):
+        assert problem.reason == reason
+        assert problem.line_no == line_no
+        assert detail in problem.detail
+
+
+def test_validator_renamed_file(tmp_path, capsys):
+    synthetic = write(tmp_path / "synthetic", {NAME: SYNTHETIC})
+    gold = write(tmp_path / "gold", {NAME: GOLD})
+    pred = write(tmp_path / "pred", CASES["15_archivo_renombrado"])
+    with pytest.raises(SystemExit) as exit_info:
+        main(["validate", "--set", "caso", str(synthetic), str(gold), "--pred", str(pred)])
+    assert exit_info.value.code == 1
+    output = capsys.readouterr().out
+    assert f"{NAME}: falta el archivo" in output
+    assert "llamada_renombrada.txt" in output
+    assert "¿se han guardado con otro nombre?" in output

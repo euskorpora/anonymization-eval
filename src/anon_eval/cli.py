@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .align import align, read_text, rebuild_tagged
 from .metrics import EvalDoc, evaluate_docs
+from .validate import REASONS, validate_text
 
 
 # ============================================================
@@ -128,6 +129,12 @@ def load_gold(data_set: DataSet) -> tuple[list[EvalDoc], dict]:
     return docs, report
 
 
+def find_prediction(pred_dir: Path, source: str, doc_id: str) -> Path | None:
+    """La predicción puede estar en la carpeta o en una subcarpeta del conjunto."""
+    candidates = [pred_dir / doc_id, pred_dir / source / doc_id]
+    return next((p for p in candidates if p.exists()), None)
+
+
 def attach_predictions(docs: list[EvalDoc], pred_dir: Path) -> dict:
     """Añade el resultado del modelo a cada documento.
 
@@ -144,8 +151,7 @@ def attach_predictions(docs: list[EvalDoc], pred_dir: Path) -> dict:
              "mismatched_lines": 0, "line_count_mismatch": 0, "missing": 0}
 
     for doc in docs:
-        candidates = [pred_dir / doc.doc_id, pred_dir / doc.source / doc.doc_id]
-        pred_path = next((p for p in candidates if p.exists()), None)
+        pred_path = find_prediction(pred_dir, doc.source, doc.doc_id)
 
         if pred_path is None:
             stats["missing"] += 1
@@ -286,6 +292,8 @@ def evaluate(sets: list[DataSet], pred_dir: Path, out: Path | None,
         print(f"AVISO: {pred_stats['with_mismatched_lines']} predicciones cambian texto fuera de "
               f"las etiquetas en {pred_stats['mismatched_lines']} líneas "
               f"(esas líneas se evalúan como sin anonimizar).")
+    if any(pred_stats[k] for k in ("missing", "line_count_mismatch", "with_mismatched_lines")):
+        print("       Motivo de cada caso: python run.py validate con los mismos datos y --pred.")
 
     results = evaluate_docs(docs, ignore_space=not keep_whitespace)
 
@@ -310,6 +318,107 @@ def evaluate(sets: list[DataSet], pred_dir: Path, out: Path | None,
 
     print("=" * 80)
     return results
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    return f"{n} {singular if n == 1 else plural}"
+
+
+def validate(sets: list[DataSet], pred_dir: Path, max_lines: int) -> bool:
+    """Explica los problemas de formato de las predicciones. No puntúa nada."""
+    print()
+    print("=" * 80)
+    print("VALIDACIÓN DE FORMATO")
+    print("=" * 80)
+    print(f"Predicciones: {pred_dir}")
+
+    if not pred_dir.is_dir():
+        sys.exit(f"ERROR: no existe la carpeta de predicciones {pred_dir}")
+
+    used: set[Path] = set()
+    # motivo -> [nº de casos, archivos afectados]
+    totals: dict[str, list] = {reason: [0, set()] for reason in REASONS}
+
+    def count(reason: str, name: str) -> None:
+        totals[reason][0] += 1
+        totals[reason][1].add(name)
+
+    for data_set in sets:
+        expected = list_files(data_set.gold)
+        ok = 0
+        print()
+        print(f"--- {data_set.name} ---")
+
+        for gold_path in expected:
+            name = gold_path.name
+            synthetic_path = data_set.synthetic / name
+            pred_path = find_prediction(pred_dir, data_set.name, name)
+
+            if not synthetic_path.exists():
+                continue  # problema del gold, lo explica check-gold
+            if pred_path is None:
+                print(f"{name}: {REASONS['missing']}")
+                count("missing", name)
+                continue
+
+            used.add(pred_path.resolve())
+            try:
+                pred_text = read_text(pred_path)
+            except UnicodeDecodeError as error:
+                print(f"{name}: {REASONS['encoding']} (byte {error.start})")
+                count("encoding", name)
+                continue
+
+            problems = validate_text(pred_text, read_text(synthetic_path))
+            if not problems:
+                ok += 1
+                continue
+
+            print(f"{name}:")
+            for problem in problems[:max_lines]:
+                where = f"línea {problem.line_no}: " if problem.line_no else ""
+                print(f"  {where}{REASONS[problem.reason]}: {problem.detail}")
+                count(problem.reason, name)
+            for problem in problems[max_lines:]:
+                count(problem.reason, name)
+            if len(problems) > max_lines:
+                print(f"  ... y {len(problems) - max_lines} más")
+
+        print(f"Correctos: {ok} de {len(expected)}")
+
+    # Archivos de la carpeta de predicciones que no corresponden a ninguna llamada.
+    folders = [pred_dir] + [pred_dir / s.name for s in sets if (pred_dir / s.name).is_dir()]
+    extra = sorted(
+        path for folder in folders for path in folder.iterdir()
+        if path.is_file() and not path.name.startswith(".") and path.resolve() not in used
+    )
+    if extra:
+        print()
+        print("Archivos que sobran:")
+        for path in extra:
+            print(f"  {path.relative_to(pred_dir)}")
+            count("extra", path.name)
+        if totals["missing"][0]:
+            print("  (también faltan archivos: ¿se han guardado con otro nombre?)")
+
+    problems_found = any(n for n, _ in totals.values())
+
+    print()
+    print("=" * 80)
+    if not problems_found:
+        print("Formato correcto.")
+    else:
+        print("Problemas de formato (no cambian la nota; en la evaluación, una línea con")
+        print("problemas cuenta como no anonimizada y un archivo que falta o con distinto")
+        print("número de líneas cuenta entero como no anonimizado):")
+        for reason, (n, files) in totals.items():
+            if n:
+                unit = ("archivo", "archivos") if reason in ("missing", "extra", "encoding", "line_count") \
+                    else ("línea", "líneas")
+                print(f"  {REASONS[reason]}: {_plural(n, *unit)}"
+                      + (f" en {_plural(len(files), 'archivo', 'archivos')}" if unit[0] == "línea" else ""))
+    print("=" * 80)
+    return not problems_found
 
 
 # ============================================================
@@ -350,6 +459,16 @@ def main(argv: list[str] | None = None) -> None:
     eval_parser.add_argument("--keep-whitespace", action="store_true",
                              help="Contar los espacios en las métricas por carácter")
 
+    validate_parser = subparsers.add_parser(
+        "validate",
+        help="Explicar los problemas de formato de las salidas de un modelo (no puntúa)",
+    )
+    add_data_args(validate_parser)
+    validate_parser.add_argument("--pred", type=Path, required=True,
+                                 help="Carpeta con las salidas del modelo (mismos nombres de archivo)")
+    validate_parser.add_argument("--max-lines", type=int, default=10,
+                                 help="Máximo de líneas con problemas que se muestran por archivo")
+
     args = parser.parse_args(argv)
     sets = sets_from_args(args.sets, args.config)
 
@@ -358,6 +477,10 @@ def main(argv: list[str] | None = None) -> None:
 
     elif args.command == "evaluate":
         evaluate(sets, args.pred, args.out, args.name, args.keep_whitespace)
+
+    elif args.command == "validate":
+        if not validate(sets, args.pred, args.max_lines):
+            sys.exit(1)
 
 
 if __name__ == "__main__":

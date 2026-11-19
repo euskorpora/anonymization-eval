@@ -84,6 +84,32 @@ python run.py evaluate --config eval_config.json --pred /path/to/model_outputs -
 - `--keep-whitespace`: count whitespace in the character-level metrics
   (ignored by default).
 
+### 3. Validate the output format
+
+```bash
+python run.py validate --config eval_config.json --pred /path/to/model_outputs
+```
+
+Checks the model outputs before (or after) evaluating them and explains every
+format problem, so a low score can be traced to bad anonymization or to bad
+formatting. It does not change any score. For each file and line it reports:
+
+| Problem | Example |
+|---|---|
+| Missing file / extra file | the output was saved under another name |
+| Not UTF-8 | the file was saved as Latin-1 |
+| Different number of lines | points to the first line that stops matching: an extra blank line in the middle, or lines merged or split |
+| Lowercase label | `[phone]` (should be `[PHONE]`) |
+| Label that does not exist | `[NAME]` (not in `config.py`) |
+| Original value next to the label | `[PHONE] 612 345 678`: the data is still visible |
+| Text changed outside the labels | `«Perfecto» → «Vale»` |
+
+A line can have several problems at once; all of them are listed. Text in
+brackets that is already in the synthetic text (e.g. `[INAUDIBLE]`) is not
+treated as a label. `--max-lines` limits how many problem lines are shown per
+file (10 by default). The command exits with code 1 if there is any problem.
+When `evaluate` prints a format warning, it points to this command.
+
 ## Metrics
 
 ### Summary (printed on screen)
@@ -134,7 +160,8 @@ all calls), not as an average of per-call scores.
   be identical to the synthetic text. A line that does not match (changed
   text, a label not defined in `config.py`…) is evaluated as if the model had
   masked nothing on that line. If the number of lines changes, the whole
-  document is evaluated as not anonymized. In both cases a warning is printed.
+  document is evaluated as not anonymized. In both cases a warning is printed,
+  and `python run.py validate` explains the reason for each line.
 - **Blank lines at the end**: empty lines at the end of the file (only a line
   break, no spaces) are ignored when comparing the number of lines, in both
   the prediction and the synthetic text. An extra blank line at the end is
@@ -223,7 +250,8 @@ What the results show:
   trailing blank lines are now ignored (see *Conventions*).
 - **The warning does not distinguish the kind of error**: cases 9 to 12 give
   the same warning, even though in 11 the data is exposed and in 9 it is just
-  a formatting slip.
+  a formatting slip. `python run.py validate` gives the reason for each one
+  (lowercase label, unknown label, value next to the label, changed text).
 - **Character F2 is weighted by length**: missing a long company name counts
   more than missing part of a phone number.
 
