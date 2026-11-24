@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from anon_eval.cli import main  # noqa: E402
-from anon_eval.validate import validate_text  # noqa: E402
+from anon_eval.validate import explain_line, validate_text  # noqa: E402
 
 
 def reasons(pred, synthetic):
@@ -138,3 +138,27 @@ def test_cli_reports_each_problem(data, capsys):
     assert "dos.txt: falta el archivo" in output
     assert "notas.json" in output
     assert "Correctos: 0 de 2" in output
+
+
+# ---------------------------------------------------------
+# Euskera: los sufijos quedan fuera de la etiqueta
+# ---------------------------------------------------------
+
+
+def test_basque_suffix_after_a_tag_is_fine():
+    assert explain_line("[PER]rekin hitz egin dut gaur.", "Ane Etxeberriarekin hitz egin dut gaur.") == []
+    assert explain_line("[ORG]en kontua itxi dut.", "Kutxabanken kontua itxi dut.") == []
+
+
+def test_basque_suffix_is_not_reported_as_a_text_change():
+    problems = explain_line("[PER]rekin hitz egin dugu gaur.", "Ane Etxeberriarekin hitz egin dut gaur.")
+
+    assert [p.reason for p in problems] == ["text_changed"]
+    assert problems[0].detail == "«dut» → «dugu»"
+
+
+def test_changing_the_suffix_is_a_text_change():
+    problems = explain_line("[PER]rentzat hitz egin dut gaur.", "Ane Etxeberriarekin hitz egin dut gaur.")
+
+    assert [p.reason for p in problems] == ["text_changed"]
+    assert problems[0].detail == "«Ane Etxeberriarekin» → «[PER]rentzat»"

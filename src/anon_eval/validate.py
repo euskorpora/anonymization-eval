@@ -136,6 +136,17 @@ def _same_edges(before: list[str], after: list[str]) -> bool:
     return edges(before) == edges(after)
 
 
+def _replaced_by_tags(before: list[str], after: list[str]) -> bool:
+    """El valor se ha sustituido por etiquetas. Puede quedar texto pegado a la
+    etiqueta si también estaba en el sintético: en euskera los sufijos quedan
+    fuera de la etiqueta (Etxeberriarekin -> [PER]rekin)."""
+    if not any(map(_is_tag, after)) or not _same_edges(before, after):
+        return False
+    after_text = "".join(after)
+    tags = find_tags(after_text)
+    return align_line_exact(after_text, "".join(before), tags, lenient_whitespace=False)[0] is not None
+
+
 def _diff(pred: str, synthetic: str) -> list[Problem]:
     """Compara palabra a palabra y explica lo que no es valor -> etiqueta.
 
@@ -151,7 +162,7 @@ def _diff(pred: str, synthetic: str) -> list[Problem]:
 
     for op, s1, s2, p1, p2 in matcher.get_opcodes():
         before, after = synthetic_tokens[s1:s2], pred_tokens[p1:p2]
-        if op == "equal" or (op == "replace" and _only_tags(after) and _same_edges(before, after)):
+        if op == "equal" or (op == "replace" and _replaced_by_tags(before, after)):
             continue
         if op == "insert" and _only_tags(after):
             context = "".join(pred_tokens[max(0, p1 - CONTEXT):p2 + CONTEXT]).strip()
