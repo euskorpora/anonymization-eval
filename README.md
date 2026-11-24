@@ -351,10 +351,27 @@ What the results show:
 - **Character F2 is weighted by length**: missing a long company name counts
   more than missing part of a phone number.
 
+### Basque case suffixes
+
+`tests/test_basque.py` does the same with an invented Basque call (11 mentions,
+with suffixes such as `-k`, `-en`, `-ari`, `-rekin`, `-ra` and `-era`). Each case
+changes a single thing in line 9 or 12 of the gold:
+
+| Case | Error | What should happen |
+|---|---|---|
+| Suffix inside the label | `[PER]rekin` → `[PER]` (covers `Mikel Arenarekin`) | No leak; strict fails |
+| Suffix changed | `[PER]rekin` → `[PER]rentzat` | Warning; the line counts as unmasked |
+| Part of the name visible | `[PER]rekin` → `Mikel [PER]rekin` | Leak; strict fails |
+| Hyphen dropped | `[ORG]-k` → `[ORG]k` | The line still aligns (`[ORG]` covers `IBM-`): no leak, strict fails |
+
+The tests also check that each label of the gold covers only the name, after a
+vowel and after a consonant (`Mikel Arenarekin`, `Mikelekin`, `Kutxabanketik`),
+and that `validate` does not report a suffix as changed text.
+
 ### How to reproduce it
 
 ```bash
-python -m pytest tests/test_error_catalog.py -v
+python -m pytest tests/test_error_catalog.py tests/test_basque.py -v
 ```
 
 The catalog was first built with a real call, which is kept outside git in
