@@ -70,6 +70,12 @@ follow it count as not anonymized (see *What happens if it is not followed*).
   but not used in any metric.
 - One label per mention; two consecutive mentions get two labels
   (`[PER] de [ORG]`).
+- **Basque case suffixes stay outside the label.** The label covers only the
+  name, as written without the suffix: `Mikel Arenarekin` → `[PER]rekin`,
+  `Mikelekin` → `[PER]ekin`, `IBM-k` → `[ORG]-k`. A linking vowel (`-ekin`,
+  `-etik`) also stays outside. A suffix inside the label (`[PER]` for
+  `Mikel Arenarekin`) is not a leak, but the span does not match the gold and
+  counts as an error in the strict metrics.
 
 | Label | Partial | Kind |
 |---|---|---|
@@ -199,10 +205,12 @@ formatting. It does not change any score. For each file and line it reports:
 A line can have several problems at once; all of them are listed. Text in
 brackets that is already in the synthetic text (e.g. `[INAUDIBLE]`) is not
 treated as a label. Spacing differences are not reported, since the
-evaluation ignores them (see *Output format*). `--max-lines` 
-limits how many problem lines are shown per file (10 by default). 
-The command exits with code 1 if there is any problem. When `evaluate` 
-prints a format warning, it points to this command.
+evaluation ignores them (see *Output format*). Text glued to a label that is
+also in the synthetic text, such as a Basque case suffix (`[PER]rekin`), is
+not reported as a change either. `--max-lines` limits how many problem lines
+are shown per file (10 by default). The command exits with code 1 if there is
+any problem. When `evaluate` prints a format warning, it points to this
+command.
 
 ## Metrics
 
@@ -381,4 +389,6 @@ python -m pytest tests -v
 ```
 
 All tests use made-up examples, including the error catalog
-(`tests/test_error_catalog.py`).
+(`tests/test_error_catalog.py`). `tests/test_basque.py` checks Basque case
+suffixes with an invented call: alignment, validator and single-error cases,
+as in the error catalog.
