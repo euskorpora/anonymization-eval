@@ -212,6 +212,30 @@ are shown per file (10 by default). The command exits with code 1 if there is
 any problem. When `evaluate` prints a format warning, it points to this
 command.
 
+## Batches delivered as Excel files
+
+Some batches arrive as two Excel files, the synthetic text and the tagged gold, with one
+row per line and two columns: `Fuente` (Spanish) and `Traducción` (Basque).
+`scripts/excel_batch.py` turns them into the folders that `run.py` expects (one `.txt` per
+batch and language):
+
+```bash
+python scripts/excel_batch.py --synthetic "Lote_03_sintetico.xlsx" \
+    --gold "Lote_03_etiqueta.xlsx" --name Lote_03 --out data/batches/prepared
+python run.py check-gold --set lote_eu data/batches/prepared/synthetic_eu data/batches/prepared/gold_eu
+```
+
+It fixes three things in the gold and reports each change:
+
+- **Row order:** if whole conversations are in another order, they are put back in the
+  order of the synthetic file (matched on the Spanish column, which must match exactly).
+- **Basque suffixes:** the Basque gold is translated from tagged text, so suffixes after a
+  label are written with optional letters and hyphens (`[ORG]-(e)ko`). The variant that
+  matches the synthetic text is kept (`[ORG]eko`).
+- **Lines that still differ** (text lost in translation, a missing space) are left out of
+  both files, so the rest stays aligned, and listed with their Excel row numbers in
+  `excluded_<lang>_<name>.csv`, to send back to whoever made the batch.
+
 ## Metrics
 
 ### Summary (printed on screen)
