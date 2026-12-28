@@ -309,18 +309,19 @@ all calls), not as an average of per-call scores.
 `scripts/` contains two tools for checking the evaluator and the gold:
 
 - **`perturb_gold.py`**: generates deliberately broken predictions from the
-  gold and computes the results the evaluator should give for them. Useful to
-  check that the metrics behave correctly with imperfect models. It has three
-  modes: `drop` (removes labels), `swap` (changes labels) and `edit` (changes
-  text outside the labels).
+  gold and prints the values the evaluator should give with them, per set and
+  in total. If they do not match the evaluator's summary, there is a bug.
+  Modes: `drop` (untag mentions), `swap` (wrong label), `edit` (change text
+  outside the tags), `extra` (tag words that are not mentions: over-masking)
+  and `boundary` (extend a mention by one word: same data masked, different
+  boundaries). Each set is written to its own subfolder of `--out`, because
+  file names repeat across sets, and the script prints the `evaluate` command
+  for each one:
 
   ```bash
-  python scripts/perturb_gold.py --config eval_config.json --mode drop --rate 0.1 --out data/pred_drop10
-  python run.py evaluate --config eval_config.json --pred data/pred_drop10
+  python scripts/perturb_gold.py --config eval_config.json --mode extra --rate 0.1 --out data/pert_extra10
+  python run.py evaluate --set eu <synthetic_eu> <gold_eu> --pred data/pert_extra10/eu
   ```
-
-  The expected values printed by the script must match the evaluator's
-  `global` column.
 
 - **`show_ambiguous.py`**: shows the ambiguous gold lines with both possible
   splits, for manual review.
