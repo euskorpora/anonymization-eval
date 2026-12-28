@@ -325,6 +325,13 @@ all calls), not as an average of per-call scores.
   The expected values printed by the script must match the evaluator's
   `global` column.
 
+- **`show_ambiguous.py`**: shows the ambiguous gold lines with both possible
+  splits, for manual review.
+
+  ```bash
+  python scripts/show_ambiguous.py --config eval_config.json
+  ```
+
 ## Error catalog
 
 The evaluator is checked against a hand-made error catalog: **one call** with
