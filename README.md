@@ -72,7 +72,7 @@ follow it count as not anonymized (see *What happens if it is not followed*).
   (`[PER] de [ORG]`).
 - **Basque case suffixes stay outside the label.** The label covers only the
   name, as written without the suffix: `Mikel Arenarekin` → `[PER]rekin`,
-  `Mikelekin` → `[PER]ekin`, `IBM-k` → `[ORG]-k`. A linking vowel (`-ekin`,
+  `Mikelekin` → `[PER]ekin`, `ZTK-k` → `[ORG]-k`. A linking vowel (`-ekin`,
   `-etik`) also stays outside. A suffix inside the label (`[PER]` for
   `Mikel Arenarekin`) is not a leak, but the span does not match the gold and
   counts as an error in the strict metrics.
@@ -389,10 +389,10 @@ changes a single thing in line 9 or 12 of the gold:
 | Suffix inside the label | `[PER]rekin` → `[PER]` (covers `Mikel Arenarekin`) | No leak; strict fails |
 | Suffix changed | `[PER]rekin` → `[PER]rentzat` | Warning; the line counts as unmasked |
 | Part of the name visible | `[PER]rekin` → `Mikel [PER]rekin` | Leak; strict fails |
-| Hyphen dropped | `[ORG]-k` → `[ORG]k` | The line still aligns (`[ORG]` covers `IBM-`): no leak, strict fails |
+| Hyphen dropped | `[ORG]-k` → `[ORG]k` | The line still aligns (`[ORG]` covers `ZTK-`): no leak, strict fails |
 
 The tests also check that each label of the gold covers only the name, after a
-vowel and after a consonant (`Mikel Arenarekin`, `Mikelekin`, `Kutxabanketik`),
+vowel and after a consonant (`Mikel Arenarekin`, `Mikelekin`, `Itsasbanketik`),
 and that `validate` does not report a suffix as changed text.
 
 ### How to reproduce it

@@ -147,7 +147,7 @@ def test_cli_reports_each_problem(data, capsys):
 
 def test_basque_suffix_after_a_tag_is_fine():
     assert explain_line("[PER]rekin hitz egin dut gaur.", "Ane Etxeberriarekin hitz egin dut gaur.") == []
-    assert explain_line("[ORG]en kontua itxi dut.", "Kutxabanken kontua itxi dut.") == []
+    assert explain_line("[ORG]en kontua itxi dut.", "Itsasbanken kontua itxi dut.") == []
 
 
 def test_basque_suffix_is_not_reported_as_a_text_change():

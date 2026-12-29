@@ -17,7 +17,7 @@ spec.loader.exec_module(eb)
 # translation ("eta piko"), so it cannot be fixed.
 SYN = [
     ("AGENT-1: Hola Mikel.", "AGENT-1: Kaixo Mikel."),
-    ("CLIENT-1: Soy Ane, de Movistar.", "CLIENT-1: Ane naiz, Movistarreko."),
+    ("CLIENT-1: Soy Ane, de Uhinstar.", "CLIENT-1: Ane naiz, Uhinstarreko."),
     ("AGENT-1: Un momento.", "AGENT-1: Itxaron pixka bat."),
     ("AGENT-1: Hablo con Juan.", "AGENT-1: Juanekin ari naiz."),
     ("CLIENT-1: Es Sonia Muro.", "CLIENT-1: Sonia Muro da."),
@@ -68,7 +68,7 @@ def test_matches_is_a_whole_line_check():
 
 def test_resolve_suffixes():
     assert (
-        eb.resolve_suffixes("Ane naiz, Movistarreko.", "[PER] naiz, [ORG]-(e)ko.")
+        eb.resolve_suffixes("Ane naiz, Uhinstarreko.", "[PER] naiz, [ORG]-(e)ko.")
         == "[PER] naiz, [ORG]eko."
     )
     assert (
