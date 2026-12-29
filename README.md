@@ -236,6 +236,16 @@ It fixes three things in the gold and reports each change:
   both files, so the rest stays aligned, and listed with their Excel row numbers in
   `excluded_<lang>_<name>.csv`, to send back to whoever made the batch.
 
+To send a batch back for correction, `scripts/order_excel.py` writes the tagged Excel with
+its rows in the order of the synthetic file (keeping the cell formatting). It adds
+`fila_original` (the row number in the file as it came) and `revisar` (why a row still does
+not match), and a `pendientes` sheet with those rows:
+
+```bash
+python scripts/order_excel.py --synthetic "Lote_03_sintetico.xlsx" \
+    --gold "Lote_03_etiqueta.xlsx" --out "Lote_03_etiqueta_ordenado.xlsx"
+```
+
 ## Metrics
 
 ### Summary (printed on screen)
