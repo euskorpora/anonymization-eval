@@ -46,11 +46,11 @@ CALL = [
      "AGENT-1: Ados. Zure telefonoa [PHONE] da?"),
     ("CLIENT-1: Ez, 699 112 233ra deitu iezadazu, Mikel Arenarekin partekatzen dut.",  # 9
      "CLIENT-1: Ez, [PHONE]ra deitu iezadazu, [PER]rekin partekatzen dut."),
-    ("AGENT-1: Kutxabanken kontua duzula ikusten dut, eta zure NANa 12345678Z dela.",  # 10
+    ("AGENT-1: Itsasbanken kontua duzula ikusten dut, eta zure NANa 12345678Z dela.",  # 10
      "AGENT-1: [ORG]en kontua duzula ikusten dut, eta zure NANa [ID] dela."),
     ("CLIENT-1: Bai. Fibra Plusari buruz ere galdetu nahi nuen.",                   # 11
      "CLIENT-1: Bai. [SERVICE]ari buruz ere galdetu nahi nuen."),
-    ("AGENT-1: Noski, IBM-k kudeatzen du zerbitzu hori.",                           # 12
+    ("AGENT-1: Noski, ZTK-k kudeatzen du zerbitzu hori.",                           # 12
      "AGENT-1: Noski, [ORG]-k kudeatzen du zerbitzu hori."),
     ("CLIENT-1: Ez, eskerrik asko.",                                                # 13
      "CLIENT-1: Ez, eskerrik asko."),
@@ -66,9 +66,9 @@ EXPECTED_SPANS = [
     ("Askatasunaren hiribidea 12", "ADDRESS"),                           # 7
     ("612 345 678", "PHONE"),                                            # 8
     ("699 112 233", "PHONE"), ("Mikel Arena", "PER"),                    # 9
-    ("Kutxabank", "ORG"), ("12345678Z", "ID"),                           # 10
+    ("Itsasbank", "ORG"), ("12345678Z", "ID"),                           # 10
     ("Fibra Plus", "SERVICE"),                                           # 11
-    ("IBM", "ORG"),                                                      # 12
+    ("ZTK", "ORG"),                                                      # 12
 ]
 
 
@@ -144,7 +144,7 @@ CASES = {
         edit_line(9, "[PER]rekin", "Mikel [PER]rekin"),
         dict(cov=F(9, 10), leak=F(1), det=f1(10, 11, 11), cls=f1(10, 11, 11), warn=None)),
     # Sin el guion tras la sigla («[ORG]k» en vez de «[ORG]-k»): la línea sigue
-    # cuadrando, porque [ORG] se queda con «IBM-». Sin fuga, pero el span no es
+    # cuadrando, porque [ORG] se queda con «ZTK-». Sin fuga, pero el span no es
     # el del gold (como el 02).
     "05_sin_guion": (
         edit_line(12, "[ORG]-k", "[ORG]k"),
@@ -199,7 +199,7 @@ def test_case(results, case):
 @pytest.mark.parametrize(("synthetic", "gold", "value"), [
     ("Mikelekin hitz egin dut.", "[PER]ekin hitz egin dut.", "Mikel"),
     ("Mikel Arenarekin hitz egin dut.", "[PER]rekin hitz egin dut.", "Mikel Arena"),
-    ("Kutxabanketik deitu dute.", "[ORG]etik deitu dute.", "Kutxabank"),
+    ("Itsasbanketik deitu dute.", "[ORG]etik deitu dute.", "Itsasbank"),
     ("Donostian bizi naiz.", "[ADDRESS]n bizi naiz.", "Donostia"),
 ])
 def test_suffix_after_consonant_and_after_vowel(synthetic, gold, value):
